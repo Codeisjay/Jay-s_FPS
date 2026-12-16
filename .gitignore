@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.vercel/
+*.local
+public/assets/characters/Soldier.glb
+public/assets/characters/NOTICE.txt
