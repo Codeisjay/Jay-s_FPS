@@ -9,7 +9,7 @@ const MAPS = [
     tag: 'OPEN / MULTILEVEL',
     desc: 'Unfinished concrete frames, scaffold towers and a container yard. Long sightlines, vertical flanks.',
     accent: '#7fb2ff',
-    gradient: 'linear-gradient(135deg,#33506e 0%,#6c7f92 45%,#c8bfa8 100%)',
+    image: '/assets/maps/construction.svg',
   },
   {
     id: 'warehouse',
@@ -17,7 +17,7 @@ const MAPS = [
     tag: 'CLOSE QUARTERS',
     desc: 'Enclosed storage depot with aisles, catwalks and tight choke points. Fast, brutal fights.',
     accent: '#ffb26b',
-    gradient: 'linear-gradient(135deg,#2a2f36 0%,#5b544a 50%,#8c7f63 100%)',
+    image: '/assets/maps/warehouse.svg',
   },
   {
     id: 'apartments',
@@ -25,7 +25,7 @@ const MAPS = [
     tag: 'ABANDONED APARTMENTS',
     desc: 'A bombed-out residential block with broken floors, exposed brick and a rubble-filled courtyard.',
     accent: '#f0a16c',
-    gradient: 'linear-gradient(135deg,#342b29 0%,#795746 48%,#b58d68 100%)',
+    image: '/assets/maps/apartments.svg',
   },
   {
     id: 'hospital',
@@ -33,7 +33,7 @@ const MAPS = [
     tag: 'ABANDONED HOSPITAL',
     desc: 'A derelict hospital wing of patient rooms, a damaged atrium and collapsed corridors.',
     accent: '#9ac6c1',
-    gradient: 'linear-gradient(135deg,#293638 0%,#536b68 48%,#b5a894 100%)',
+    image: '/assets/maps/hospital.svg',
   },
 ];
 
@@ -132,15 +132,15 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
                         boxShadow: active ? '0 0 16px rgba(70,255,190,0.16)' : undefined,
                       }}
                     >
-                      <div className="relative h-24 sm:h-28" style={{ background: m.gradient }}>
-                        <div
-                          className="absolute inset-0 opacity-60"
-                          style={{
-                            backgroundImage:
-                              'repeating-linear-gradient(90deg, rgba(0,0,0,0.25) 0 6px, transparent 6px 18px), repeating-linear-gradient(0deg, rgba(0,0,0,0.2) 0 3px, transparent 3px 26px)',
-                          }}
+                      <div className="relative h-24 overflow-hidden bg-[#101820] sm:h-28">
+                        <img
+                          src={m.image}
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />
-                        <div className="absolute bottom-2 left-3 text-[10px] font-bold tracking-[0.3em] text-white/85">{m.tag}</div>
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/5" />
+                        <div className="absolute bottom-2 left-3 text-[10px] font-bold tracking-[0.3em] text-white/90">{m.tag}</div>
                         {active && <div className="absolute right-2 top-2 bg-black/65 px-2 py-0.5 text-[9px] tracking-widest text-emerald-300">SELECTED</div>}
                       </div>
                       <div className="bg-black/60 p-2.5 sm:p-3">
