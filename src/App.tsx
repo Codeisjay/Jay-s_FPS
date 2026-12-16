@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Game, type HudState, type MatchOptions } from './game/Game';
 import { Hud, Scoreboard, type MinimapData } from './ui/Hud';
 import { EndScreen, MainMenu, PauseMenu } from './ui/Screens';
+import { TouchControls } from './ui/TouchControls';
 import { audio } from './game/audio';
 
 export default function App() {
@@ -14,8 +15,62 @@ export default function App() {
   const [mapData, setMapData] = useState<MinimapData | null>(null);
   const [board, setBoard] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [touchMode, setTouchMode] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [landscape, setLandscape] = useState(false);
+  const [mobileNotice, setMobileNotice] = useState('');
+
+  useEffect(() => {
+    const updateDisplayMode = () => {
+      setTouchMode(
+        window.innerWidth < 768 ||
+          navigator.maxTouchPoints > 0 ||
+          window.matchMedia('(pointer: coarse)').matches,
+      );
+      setFullscreen(!!document.fullscreenElement);
+      setLandscape(window.innerWidth >= window.innerHeight);
+    };
+    updateDisplayMode();
+    window.addEventListener('resize', updateDisplayMode);
+    window.addEventListener('orientationchange', updateDisplayMode);
+    document.addEventListener('fullscreenchange', updateDisplayMode);
+    return () => {
+      window.removeEventListener('resize', updateDisplayMode);
+      window.removeEventListener('orientationchange', updateDisplayMode);
+      document.removeEventListener('fullscreenchange', updateDisplayMode);
+    };
+  }, []);
+
+  const requestLandscapeFullscreen = async () => {
+    setMobileNotice('');
+    if (!document.fullscreenElement) {
+      if (typeof document.documentElement.requestFullscreen !== 'function') {
+        setMobileNotice('Fullscreen is not supported here. Rotate your device to landscape.');
+        return;
+      }
+      try {
+        await document.documentElement.requestFullscreen();
+      } catch {
+        setMobileNotice('Fullscreen was blocked. Use your browser menu to enter fullscreen.');
+        return;
+      }
+    }
+    const orientation = window.screen.orientation as ScreenOrientation & {
+      lock?: (mode: 'landscape') => Promise<void>;
+    };
+    if (!orientation.lock) {
+      if (window.innerHeight > window.innerWidth) setMobileNotice('Rotate your device to landscape for best play.');
+      return;
+    }
+    try {
+      await orientation.lock('landscape');
+    } catch {
+      if (window.innerHeight > window.innerWidth) setMobileNotice('Automatic rotation is unavailable. Rotate your device to landscape.');
+    }
+  };
 
   const startGame = (opts: MatchOptions) => {
+    if (touchMode) void requestLandscapeFullscreen();
     audio.resume();
     optsRef.current = opts;
     setHud(null);
@@ -49,7 +104,11 @@ export default function App() {
       return;
     }
     gameRef.current = game;
-    const lockTimer = window.setTimeout(() => game.requestLock(), 60);
+    const lockTimer = window.setTimeout(() => {
+      if (window.innerWidth >= 768 && navigator.maxTouchPoints === 0 && !window.matchMedia('(pointer: coarse)').matches) {
+        game.requestLock();
+      }
+    }, 60);
     return () => {
       window.clearTimeout(lockTimer);
       game.dispose();
@@ -80,11 +139,11 @@ export default function App() {
     };
   }, []);
 
-  const resume = () => gameRef.current?.setPhase('playing');
-  const restart = () => gameRef.current?.restart();
+  const resume = () => gameRef.current?.setPhase('playing', !touchMode);
+  const restart = () => gameRef.current?.restart(!touchMode);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#070a0f] text-white">
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#070a0f] text-white">
       {screen === 'game' && (
         <>
           <canvas
@@ -92,18 +151,38 @@ export default function App() {
             className="absolute inset-0 block h-full w-full"
             style={{ cursor: locked ? 'none' : 'default' }}
             onClick={() => {
-              if (gameRef.current?.phase === 'playing') gameRef.current.requestLock();
+              if (!touchMode && gameRef.current?.phase === 'playing') gameRef.current.requestLock();
             }}
           />
-          {hud && mapData && hud.phase === 'playing' && <Hud state={hud} mapData={mapData} />}
+          {hud && mapData && hud.phase === 'playing' && <Hud state={hud} mapData={mapData} mobile={touchMode} />}
           {hud && mapData && hud.phase === 'playing' && board && <Scoreboard state={hud} />}
           {hud && mapData && hud.phase === 'paused' && (
             <>
-              <Hud state={hud} mapData={mapData} />
+              <Hud state={hud} mapData={mapData} mobile={touchMode} />
               <PauseMenu onResume={resume} onRestart={restart} onQuit={quit} />
             </>
           )}
           {hud && mapData && hud.phase === 'ended' && <EndScreen state={hud} onRematch={restart} onQuit={quit} />}
+          {hud && hud.phase === 'playing' && touchMode && gameRef.current && (
+            <TouchControls
+              game={gameRef.current}
+              canInteract={hud.canInteract}
+              ammo={hud.ammo}
+              reserve={hud.reserve}
+              weaponName={hud.weaponName}
+              scoreboardOpen={board}
+              fullscreen={fullscreen}
+              landscape={landscape}
+              onPause={() => gameRef.current?.setPhase('paused', false)}
+              onScoreboard={() => setBoard((open) => !open)}
+              onFullscreen={() => void requestLandscapeFullscreen()}
+            />
+          )}
+          {mobileNotice && touchMode && hud?.phase === 'playing' && (
+            <div className="pointer-events-none absolute left-1/2 top-14 z-50 -translate-x-1/2 border border-amber-300/35 bg-black/80 px-3 py-2 text-center text-[10px] tracking-wide text-white/85">
+              {mobileNotice}
+            </div>
+          )}
           {screen === 'game' && (!hud || !mapData) && (
             <div className="absolute inset-0 flex items-center justify-center bg-[#070a0f]">
               <div className="text-center">
@@ -115,7 +194,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {hud && hud.phase === 'playing' && !locked && (
+          {hud && hud.phase === 'playing' && !locked && !touchMode && (
             <div
               className="absolute inset-0 flex cursor-pointer items-center justify-center bg-black/45"
               onClick={() => gameRef.current?.requestLock()}
@@ -128,7 +207,7 @@ export default function App() {
           )}
         </>
       )}
-      {screen === 'menu' && <MainMenu onStart={startGame} />}
+      {screen === 'menu' && <MainMenu onStart={startGame} touchMode={touchMode} />}
     </div>
   );
 }

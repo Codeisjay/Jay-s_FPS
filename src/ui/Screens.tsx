@@ -43,11 +43,11 @@ const DIFFS: { id: Difficulty; name: string; desc: string }[] = [
   { id: 'veteran', name: 'VETERAN', desc: 'Fast, precise, flanks aggressively' },
 ];
 
-function Pill({ active, onClick, children, accent = '#7fb2ff' }: { active: boolean; onClick: () => void; children: React.ReactNode; accent?: string }) {
+function Pill({ active, onClick, children, accent = '#46ffc0' }: { active: boolean; onClick: () => void; children: React.ReactNode; accent?: string }) {
   return (
     <button
       onClick={onClick}
-      className="border px-3 py-2 text-left text-[11px] font-semibold tracking-[0.15em] transition-all"
+      className="hacker-option min-h-11 border px-3 py-2 text-left text-[11px] font-semibold tracking-[0.15em]"
       style={{
         borderColor: active ? accent : 'rgba(255,255,255,0.16)',
         color: active ? '#0b0f14' : 'rgba(230,240,255,0.8)',
@@ -59,7 +59,7 @@ function Pill({ active, onClick, children, accent = '#7fb2ff' }: { active: boole
   );
 }
 
-export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
+export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) => void; touchMode: boolean }) {
   const [mapId, setMapId] = useState('construction');
   const [team, setTeam] = useState<'blue' | 'red'>('blue');
   const [difficulty, setDifficulty] = useState<Difficulty>('operator');
@@ -84,30 +84,31 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
         className="pointer-events-none absolute inset-0 opacity-70"
         style={{
           background:
-            'radial-gradient(1200px 600px at 20% 10%, rgba(50,90,150,0.35), transparent 60%), radial-gradient(900px 500px at 90% 80%, rgba(180,90,40,0.28), transparent 60%)',
+            'radial-gradient(1000px 600px at 15% 5%, rgba(20,150,105,0.24), transparent 65%), radial-gradient(900px 500px at 90% 80%, rgba(20,110,150,0.2), transparent 60%)',
         }}
       />
       <div
-        className="pointer-events-none absolute inset-0 opacity-[0.14]"
+        className="hacker-grid pointer-events-none absolute inset-0 opacity-35"
         style={{
-          backgroundImage:
-            'linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)',
-          backgroundSize: '48px 48px',
           maskImage: 'linear-gradient(115deg, rgba(0,0,0,0.9), transparent 70%)',
         }}
       />
-      <div className="relative mx-auto flex min-h-full max-w-[1180px] flex-col gap-6 px-6 py-8">
+      <div className="hacker-scanline pointer-events-none absolute left-0 right-0 top-0 opacity-70" />
+      <div className="relative mx-auto flex min-h-full max-w-[1180px] flex-col gap-4 px-4 py-5 sm:gap-6 sm:px-6 sm:py-8">
         <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
           <div>
-            <div className="text-[11px] font-semibold tracking-[0.45em] text-amber-300/80">TACTICAL OPERATIONS · SEASON 01</div>
-            <h1 className="mt-1 text-5xl font-black tracking-[0.14em] text-white drop-shadow-[0_2px_10px_rgba(80,140,255,0.35)]">
-              JAY'S <span className="text-amber-300">FPS</span>
+            <div className="flex items-center gap-2 text-[10px] font-semibold tracking-[0.35em] text-emerald-300/80 sm:text-[11px] sm:tracking-[0.45em]">
+              <span className="hacker-status h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(70,255,190,0.9)]" />
+              SECURE LINK · SEASON 01
+            </div>
+            <h1 className="hacker-title mt-1 text-4xl font-black tracking-[0.08em] text-white sm:text-5xl sm:tracking-[0.14em]">
+              JAY'S <span className="text-emerald-300">FPS</span>
             </h1>
             <p className="mt-1 max-w-xl text-sm text-white/60">
-              An original first-person tactical shooter. Two squads, two capture points and four dangerous arenas.
+              {touchMode ? 'Touch controls · landscape fullscreen recommended · four arenas.' : 'An original first-person tactical shooter. Two squads, two capture points and four dangerous arenas.'}
             </p>
           </div>
-          <div className="flex gap-2 text-[10px] tracking-[0.25em] text-white/45">
+          <div className="flex flex-wrap gap-2 text-[10px] tracking-[0.25em] text-white/45">
             <span className="border border-white/15 px-2 py-1">NOVA VECTOR</span>
             <span className="border border-white/15 px-2 py-1">IRON MERIDIAN</span>
             <span className="border border-white/15 px-2 py-1">{MAPS.length} MAPS</span>
@@ -118,17 +119,20 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
           <div className="space-y-5">
             <section>
               <h2 className="mb-2 text-[11px] font-bold tracking-[0.35em] text-white/50">DEPLOYMENT ZONE</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
                 {MAPS.map((m) => {
                   const active = m.id === mapId;
                   return (
                     <button
                       key={m.id}
                       onClick={() => setMapId(m.id)}
-                      className="group overflow-hidden border text-left transition-all"
-                      style={{ borderColor: active ? m.accent : 'rgba(255,255,255,0.14)' }}
+                      className="hacker-option hacker-card group overflow-hidden border text-left"
+                      style={{
+                        borderColor: active ? '#46ffc0' : 'rgba(255,255,255,0.14)',
+                        boxShadow: active ? '0 0 16px rgba(70,255,190,0.16)' : undefined,
+                      }}
                     >
-                      <div className="relative h-28" style={{ background: m.gradient }}>
+                      <div className="relative h-24 sm:h-28" style={{ background: m.gradient }}>
                         <div
                           className="absolute inset-0 opacity-60"
                           style={{
@@ -137,9 +141,9 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
                           }}
                         />
                         <div className="absolute bottom-2 left-3 text-[10px] font-bold tracking-[0.3em] text-white/85">{m.tag}</div>
-                        {active && <div className="absolute right-2 top-2 bg-black/60 px-2 py-0.5 text-[9px] tracking-widest text-amber-300">SELECTED</div>}
+                        {active && <div className="absolute right-2 top-2 bg-black/65 px-2 py-0.5 text-[9px] tracking-widest text-emerald-300">SELECTED</div>}
                       </div>
-                      <div className="bg-black/60 p-3">
+                      <div className="bg-black/60 p-2.5 sm:p-3">
                         <div className="text-[12px] font-bold tracking-widest" style={{ color: m.accent }}>
                           {m.name}
                         </div>
@@ -154,7 +158,7 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
             <section className="grid gap-5 sm:grid-cols-2">
               <div>
                 <h2 className="mb-2 text-[11px] font-bold tracking-[0.35em] text-white/50">SQUAD</h2>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Pill active={team === 'blue'} accent={TEAM_COLOR.blue} onClick={() => setTeam('blue')}>
                     NOVA VECTOR
                   </Pill>
@@ -168,10 +172,10 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
                     <button
                       key={d.id}
                       onClick={() => setDifficulty(d.id)}
-                      className="flex items-center justify-between border px-3 py-2 text-left transition-all"
+                      className="hacker-option flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border px-3 py-2 text-left"
                       style={{
-                        borderColor: difficulty === d.id ? 'rgba(255,205,90,0.85)' : 'rgba(255,255,255,0.14)',
-                        background: difficulty === d.id ? 'rgba(255,205,90,0.12)' : 'rgba(10,14,20,0.55)',
+                        borderColor: difficulty === d.id ? 'rgba(70,255,190,0.85)' : 'rgba(255,255,255,0.14)',
+                        background: difficulty === d.id ? 'rgba(70,255,190,0.1)' : 'rgba(10,14,20,0.55)',
                       }}
                     >
                       <span className="text-[11px] font-bold tracking-[0.2em] text-white/85">{d.name}</span>
@@ -198,7 +202,7 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
                     </Pill>
                   ))}
                 </div>
-                <h2 className="mb-2 mt-4 text-[11px] font-bold tracking-[0.35em] text-white/50">MOUSE SENSITIVITY</h2>
+                <h2 className="mb-2 mt-4 text-[11px] font-bold tracking-[0.35em] text-white/50">{touchMode ? 'LOOK SENSITIVITY' : 'MOUSE SENSITIVITY'}</h2>
                 <div className="flex items-center gap-3">
                   <input
                     type="range"
@@ -207,7 +211,7 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
                     step={0.05}
                     value={sens}
                     onChange={(e) => setSens(parseFloat(e.target.value))}
-                    className="h-1 w-full accent-amber-300"
+                    className="h-1 w-full accent-emerald-300"
                   />
                   <span className="w-10 font-mono text-[11px] text-white/60">{sens.toFixed(2)}</span>
                 </div>
@@ -216,12 +220,12 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
 
             <button
               onClick={start}
-              className="w-full border border-amber-300 bg-amber-300 py-4 text-lg font-black tracking-[0.4em] text-[#0b0f14] transition-all hover:bg-amber-200 hover:shadow-[0_0_30px_rgba(255,205,90,0.4)]"
+              className="hacker-deploy min-h-14 w-full border border-emerald-300 bg-emerald-300 py-4 text-lg font-black tracking-[0.4em] text-[#06120e] transition-all hover:bg-emerald-200 hover:shadow-[0_0_30px_rgba(70,255,190,0.4)]"
             >
               DEPLOY
             </button>
             <p className="text-center text-[10px] tracking-[0.2em] text-white/35">
-              CLICK TO LOCK THE MOUSE · PRESS ESC TO PAUSE · TAB FOR SCOREBOARD
+              {touchMode ? 'ROTATE TO LANDSCAPE · DEPLOY FOR FULLSCREEN · LEFT STICK MOVE' : 'CLICK TO LOCK THE MOUSE · PRESS ESC TO PAUSE · TAB FOR SCOREBOARD'}
             </p>
           </div>
 
@@ -229,7 +233,18 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
             <div className="border border-white/12 bg-black/50 p-4">
               <h3 className="text-[11px] font-bold tracking-[0.35em] text-white/60">CONTROLS</h3>
               <div className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12px]">
-                {[
+                {(touchMode
+                  ? [
+                      ['LEFT STICK', 'Move / sprint'],
+                      ['DRAG RIGHT', 'Aim / look'],
+                      ['FIRE', 'Shoot'],
+                      ['AIM', 'Aim down sights'],
+                      ['JUMP / CROUCH', 'Move actions'],
+                      ['RELOAD / USE', 'Interact'],
+                      ['‹ / ›', 'Switch weapon'],
+                      ['⛶ FULLSCREEN', 'Landscape mode'],
+                    ]
+                  : [
                   ['W A S D', 'Move'],
                   ['MOUSE', 'Aim / look'],
                   ['LMB', 'Fire'],
@@ -242,7 +257,7 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
                   ['1 2 3 / Q', 'Switch weapon'],
                   ['TAB', 'Scoreboard'],
                   ['ESC', 'Pause'],
-                ].map(([k, v]) => (
+                ]).map(([k, v]) => (
                   <div key={k} className="contents">
                     <span className="font-mono text-[11px] font-bold text-amber-300/90">{k}</span>
                     <span className="text-white/65">{v}</span>
@@ -281,7 +296,7 @@ export function MainMenu({ onStart }: { onStart: (o: MatchOptions) => void }) {
 export function PauseMenu({ onResume, onRestart, onQuit }: { onResume: () => void; onRestart: () => void; onQuit: () => void }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="w-[420px] border border-white/15 bg-[#0a0e14]/95 p-6 text-white">
+      <div className="w-[calc(100vw_-_2rem)] max-w-[420px] border border-white/15 bg-[#0a0e14]/95 p-4 text-white sm:p-6">
         <div className="text-[11px] font-bold tracking-[0.4em] text-amber-300/80">OPERATION SUSPENDED</div>
         <h2 className="mt-1 text-3xl font-black tracking-[0.15em]">PAUSED</h2>
         <div className="mt-6 space-y-2">
@@ -321,31 +336,31 @@ export function EndScreen({ state, onRematch, onQuit }: { state: HudState; onRem
   const best = mine.reduce((a, b) => (b.score > a.score ? b : a), mine[0]);
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/80 backdrop-blur-md">
-      <div className="w-[680px] border border-white/15 bg-[#080c12]/95 p-8 text-white">
+      <div className="max-h-[calc(100dvh_-_2rem)] w-[calc(100vw_-_2rem)] max-w-[680px] overflow-y-auto border border-white/15 bg-[#080c12]/95 p-4 text-white sm:p-8">
         <div className="text-[11px] font-bold tracking-[0.4em] text-white/40">OPERATION COMPLETE</div>
-        <h2 className="mt-1 text-5xl font-black tracking-[0.12em]" style={{ color }}>
+        <h2 className="mt-1 text-3xl font-black tracking-[0.08em] sm:text-5xl sm:tracking-[0.12em]" style={{ color }}>
           {title}
         </h2>
         <div className="mt-5 flex items-stretch">
-          <div className="flex-1 border border-white/10 bg-black/50 p-4 text-center">
+          <div className="min-w-0 flex-1 border border-white/10 bg-black/50 p-2 text-center sm:p-4">
             <div className="text-[10px] tracking-[0.3em]" style={{ color: TEAM_COLOR.blue }}>
               NOVA VECTOR
             </div>
-            <div className="font-mono text-5xl font-black" style={{ color: TEAM_COLOR.blue }}>
+            <div className="font-mono text-4xl font-black sm:text-5xl" style={{ color: TEAM_COLOR.blue }}>
               {state.scoreBlue}
             </div>
           </div>
-          <div className="flex w-24 items-center justify-center text-[10px] tracking-[0.2em] text-white/40">FINAL</div>
-          <div className="flex-1 border border-white/10 bg-black/50 p-4 text-center">
+          <div className="flex w-12 items-center justify-center text-[9px] tracking-[0.1em] text-white/40 sm:w-24 sm:text-[10px] sm:tracking-[0.2em]">FINAL</div>
+          <div className="min-w-0 flex-1 border border-white/10 bg-black/50 p-2 text-center sm:p-4">
             <div className="text-[10px] tracking-[0.3em]" style={{ color: TEAM_COLOR.red }}>
               IRON MERIDIAN
             </div>
-            <div className="font-mono text-5xl font-black" style={{ color: TEAM_COLOR.red }}>
+            <div className="font-mono text-4xl font-black sm:text-5xl" style={{ color: TEAM_COLOR.red }}>
               {state.scoreRed}
             </div>
           </div>
         </div>
-        <div className="mt-5 grid grid-cols-4 gap-2 text-center">
+        <div className="mt-5 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
           {[
             ['KILLS', state.kills],
             ['DEATHS', state.deaths],
@@ -358,16 +373,16 @@ export function EndScreen({ state, onRematch, onQuit }: { state: HudState; onRem
             </div>
           ))}
         </div>
-        <div className="mt-6 flex gap-3">
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <button
             onClick={onRematch}
-            className="flex-1 border border-amber-300 bg-amber-300 py-3 text-sm font-black tracking-[0.3em] text-[#0b0f14] hover:bg-amber-200"
+            className="min-h-12 flex-1 border border-amber-300 bg-amber-300 py-3 text-sm font-black tracking-[0.3em] text-[#0b0f14] hover:bg-amber-200"
           >
             REMATCH
           </button>
           <button
             onClick={onQuit}
-            className="flex-1 border border-white/20 py-3 text-sm font-bold tracking-[0.3em] text-white/70 hover:border-white/50"
+            className="min-h-12 flex-1 border border-white/20 py-3 text-sm font-bold tracking-[0.3em] text-white/70 hover:border-white/50"
           >
             BRIEFING ROOM
           </button>

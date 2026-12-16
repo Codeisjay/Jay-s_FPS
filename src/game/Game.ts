@@ -9,6 +9,7 @@ import { PlayerViewModel } from './viewmodel';
 
 export type Difficulty = 'recruit' | 'operator' | 'veteran';
 export type Phase = 'playing' | 'paused' | 'ended';
+export type TouchAction = 'fire' | 'aim' | 'jump' | 'crouch' | 'reload' | 'interact' | 'weapon-next' | 'weapon-previous';
 
 export interface MatchOptions {
   mapId: string;
@@ -132,6 +133,8 @@ export class Game implements AIWorld {
   private keys = new Set<string>();
   private mouseDown = [false, false];
   private justPressed = [false, false];
+  private touchMoveX = 0;
+  private touchMoveY = 0;
   private onStateCb: (s: HudState) => void;
   private raf = 0;
   private lastTime = 0;
@@ -311,6 +314,8 @@ export class Game implements AIWorld {
     this.keys.clear();
     this.mouseDown[0] = false;
     this.mouseDown[2] = false;
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
   };
 
   private unbindEvents() {
@@ -397,6 +402,51 @@ export class Game implements AIWorld {
     this.player.switchSlot((this.player.slot + dir + this.player.slots.length) % this.player.slots.length);
   };
 
+  setTouchMove(x: number, y: number) {
+    this.touchMoveX = clamp(x, -1, 1);
+    this.touchMoveY = clamp(y, -1, 1);
+  }
+
+  touchLook(deltaX: number, deltaY: number) {
+    if (this.phase !== 'playing' || !this.player.alive) return;
+    const sensitivity = this.sens * 0.0032;
+    this.player.yaw -= deltaX * sensitivity;
+    this.player.pitch = clamp(this.player.pitch - deltaY * sensitivity, -1.35, 1.35);
+  }
+
+  setTouchAction(action: TouchAction, pressed: boolean) {
+    if (this.phase !== 'playing') return;
+    switch (action) {
+      case 'fire':
+        if (pressed && !this.mouseDown[0]) this.justPressed[0] = true;
+        this.mouseDown[0] = pressed;
+        break;
+      case 'aim':
+        this.mouseDown[2] = pressed;
+        break;
+      case 'jump':
+        if (pressed) this.keys.add('Space');
+        else this.keys.delete('Space');
+        break;
+      case 'crouch':
+        if (pressed) this.keys.add('KeyC');
+        else this.keys.delete('KeyC');
+        break;
+      case 'reload':
+        if (pressed) this.player.startReload();
+        break;
+      case 'interact':
+        if (pressed) this.tryInteract();
+        break;
+      case 'weapon-next':
+        if (pressed) this.player.switchSlot((this.player.slot + 1) % this.player.slots.length);
+        break;
+      case 'weapon-previous':
+        if (pressed) this.player.switchSlot((this.player.slot + this.player.slots.length - 1) % this.player.slots.length);
+        break;
+    }
+  }
+
   /* ------------------------------------------------------------- loop */
   private loop = () => {
     if (this.disposed) return;
@@ -432,13 +482,13 @@ export class Game implements AIWorld {
     const p = this.player;
     const k = this.keys;
     const input = p.input;
-    input.x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
-    input.y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
-    input.sprint = k.has('ShiftLeft') || k.has('ShiftRight');
+    input.x = clamp((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + this.touchMoveX, -1, 1);
+    input.y = clamp((k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0) + this.touchMoveY, -1, 1);
+    input.sprint = k.has('ShiftLeft') || k.has('ShiftRight') || Math.hypot(this.touchMoveX, this.touchMoveY) > 0.92;
     input.crouch = k.has('KeyC') || k.has('ControlLeft');
     input.jump = k.has('Space');
     input.aim = this.mouseDown[2] && p.alive;
-    input.fire = this.mouseDown[0] && p.alive;
+    input.fire = (this.mouseDown[0] || this.justPressed[0]) && p.alive;
 
     // ---- simulate agents
     for (const a of this.agents) {
@@ -753,15 +803,18 @@ export class Game implements AIWorld {
     this.pushState();
   }
 
-  setPhase(p: Phase) {
+  setPhase(p: Phase, capturePointer = true) {
     this.phase = p;
     if (p === 'paused') {
       this.keys.clear();
       this.mouseDown[0] = false;
       this.mouseDown[2] = false;
+      this.justPressed[0] = false;
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
       if (document.pointerLockElement) document.exitPointerLock();
     }
-    if (p === 'playing') this.requestLock();
+    if (p === 'playing' && capturePointer) this.requestLock();
     this.pushState();
   }
 
@@ -773,7 +826,7 @@ export class Game implements AIWorld {
     return this.scoreboardOpen;
   }
 
-  restart() {
+  restart(capturePointer = true) {
     this.time = 0;
     this.timeLeft = this.opts.matchTime;
     this.scoreBlue = 0;
@@ -793,7 +846,7 @@ export class Game implements AIWorld {
       this.respawn(a, true);
     }
     this.phase = 'playing';
-    this.requestLock();
+    if (capturePointer) this.requestLock();
     this.pushState();
   }
 

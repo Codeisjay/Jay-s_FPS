@@ -27,6 +27,129 @@ canvas {
   outline: none;
 }
 
+.hacker-grid {
+  background-image:
+    linear-gradient(rgba(70, 255, 190, 0.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(70, 255, 190, 0.075) 1px, transparent 1px);
+  background-size: 48px 48px;
+  animation: hacker-grid-drift 28s linear infinite;
+}
+
+.hacker-scanline {
+  background: linear-gradient(transparent, rgba(70, 255, 190, 0.09), transparent);
+  height: 18%;
+  animation: hacker-scan 9s linear infinite;
+}
+
+.hacker-title {
+  text-shadow: 0 0 22px rgba(70, 255, 190, 0.32), 2px 0 rgba(50, 220, 255, 0.15);
+  animation: hacker-flicker 7s ease-in-out infinite;
+}
+
+.hacker-option {
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.hacker-option:hover,
+.hacker-option:focus-visible {
+  border-color: rgba(100, 255, 195, 0.8) !important;
+  box-shadow: 0 0 20px rgba(40, 255, 180, 0.15);
+  transform: translateY(-2px);
+}
+
+.hacker-card {
+  animation: hacker-enter 520ms both;
+}
+
+.hacker-card:nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.hacker-card:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.hacker-card:nth-child(4) {
+  animation-delay: 210ms;
+}
+
+.hacker-status {
+  animation: hacker-status-blink 1.6s steps(2, start) infinite;
+}
+
+.hacker-deploy {
+  animation: hacker-deploy-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes hacker-grid-drift {
+  to {
+    background-position: 48px 48px;
+  }
+}
+
+@keyframes hacker-scan {
+  from {
+    transform: translateY(-110%);
+  }
+  to {
+    transform: translateY(650%);
+  }
+}
+
+@keyframes hacker-flicker {
+  0%,
+  94%,
+  97%,
+  100% {
+    opacity: 1;
+  }
+  95%,
+  96% {
+    opacity: 0.82;
+  }
+}
+
+@keyframes hacker-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hacker-status-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes hacker-deploy-pulse {
+  50% {
+    box-shadow: 0 0 24px rgba(70, 255, 190, 0.22);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hacker-grid,
+  .hacker-scanline,
+  .hacker-title,
+  .hacker-card,
+  .hacker-status,
+  .hacker-deploy {
+    animation: none;
+  }
+
+  .hacker-option {
+    transition: none;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 8px;
 }
