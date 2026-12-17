@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type Box } from './geom';
+import { terrainHeightAt, type Box, type TerrainHeightField } from './geom';
 
 export interface NavGraph {
   nodes: { x: number; z: number; y: number }[];
@@ -34,6 +34,7 @@ export function buildNav(
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
   boxes: Box[],
   spacing = 3,
+  terrain?: TerrainHeightField,
 ): NavGraph {
   const cols = Math.floor((bounds.maxX - bounds.minX) / spacing) + 1;
   const rows = Math.floor((bounds.maxZ - bounds.minZ) / spacing) + 1;
@@ -44,12 +45,15 @@ export function buildNav(
       const x = bounds.minX + ix * spacing;
       const z = bounds.minZ + iz * spacing;
       if (blockedAt(x, z, boxes, false)) continue;
-      // find support height so bots know the floor level
-      let y = 0;
-      for (let i = 0; i < boxes.length; i++) {
-        const b = boxes[i];
-        if (b.maxY > y && b.maxY < 3.9 && x > b.minX - 0.3 && x < b.maxX + 0.3 && z > b.minZ - 0.3 && z < b.maxZ + 0.3) {
-          y = b.maxY;
+      const terrainHeight = terrain ? terrainHeightAt(x, z, terrain) : undefined;
+      if (terrain && terrainHeight === undefined) continue;
+      let y = terrainHeight ?? 0;
+      if (!terrain) {
+        for (let i = 0; i < boxes.length; i++) {
+          const b = boxes[i];
+          if (b.maxY > y && b.maxY < 3.9 && x > b.minX - 0.3 && x < b.maxX + 0.3 && z > b.minZ - 0.3 && z < b.maxZ + 0.3) {
+            y = b.maxY;
+          }
         }
       }
       index[iz * cols + ix] = nodes.length;
@@ -81,7 +85,7 @@ export function buildNav(
         if (other < 0) continue;
         const na = nodes[self];
         const nc = nodes[other];
-        if (Math.abs(na.y - nc.y) > 0.9) continue;
+        if (Math.abs(na.y - nc.y) > (terrain ? 1.25 : 0.9)) continue;
         a.set(na.x, na.y + 1.0, na.z);
         c.set(nc.x, nc.y + 1.0, nc.z);
         const dxs = c.x - a.x;

@@ -4,6 +4,7 @@ import { Hud, Scoreboard, type MinimapData } from './ui/Hud';
 import { EndScreen, MainMenu, PauseMenu } from './ui/Screens';
 import { TouchControls } from './ui/TouchControls';
 import { audio } from './game/audio';
+import { preloadGraveyardModel } from './game/maps';
 
 function detectTouchMode() {
   const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
@@ -26,6 +27,8 @@ export default function App() {
   const [fullscreen, setFullscreen] = useState(false);
   const [landscape, setLandscape] = useState(false);
   const [mobileNotice, setMobileNotice] = useState('');
+  const [loadingProgress, setLoadingProgress] = useState<number | null>(null);
+  const [fatal, setFatal] = useState<string | null>(null);
 
   useEffect(() => {
     const updateDisplayMode = () => {
@@ -79,6 +82,8 @@ export default function App() {
     optsRef.current = opts;
     setHud(null);
     setMapData(null);
+    setFatal(null);
+    setLoadingProgress(opts.mapId === 'graveyard' ? 0 : null);
     setInstance((i) => i + 1);
     setScreen('game');
   };
@@ -89,6 +94,8 @@ export default function App() {
     gameRef.current = null;
     setScreen('menu');
     setHud(null);
+    setFatal(null);
+    setLoadingProgress(null);
     if (document.pointerLockElement) document.exitPointerLock();
   };
 
@@ -99,25 +106,40 @@ export default function App() {
     const opts = optsRef.current;
     if (!canvas || !opts) return;
     document.body.style.overflow = 'hidden';
-    let game: Game;
-    try {
-      game = new Game(canvas, opts, setHud, (data) => setMapData(data as MinimapData));
-    } catch (err) {
-      console.error(err);
-      setFatal(err instanceof Error ? err.message : 'WebGL could not be initialised in this browser.');
-      document.body.style.overflow = '';
-      return;
-    }
-    gameRef.current = game;
-    const lockTimer = window.setTimeout(() => {
-      if (window.innerWidth >= 768 && !detectTouchMode()) {
-        game.requestLock();
+    let cancelled = false;
+    let game: Game | null = null;
+    let lockTimer: number | null = null;
+    const initialize = async () => {
+      try {
+        if (opts.mapId === 'graveyard') {
+          await preloadGraveyardModel((loaded, total) => {
+            if (!cancelled && total > 0) setLoadingProgress(Math.min(99, Math.floor((loaded / total) * 100)));
+          });
+        }
+        if (cancelled) return;
+        if (opts.mapId === 'graveyard') setLoadingProgress(100);
+        game = new Game(canvas, opts, setHud, (data) => setMapData(data as MinimapData));
+        if (cancelled) {
+          game.dispose();
+          return;
+        }
+        gameRef.current = game;
+        lockTimer = window.setTimeout(() => {
+          if (window.innerWidth >= 768 && !detectTouchMode()) game?.requestLock();
+        }, 60);
+      } catch (err) {
+        if (cancelled) return;
+        console.error(err);
+        setFatal(err instanceof Error ? err.message : 'The game could not be initialized in this browser.');
+        document.body.style.overflow = '';
       }
-    }, 60);
+    };
+    void initialize();
     return () => {
-      window.clearTimeout(lockTimer);
-      game.dispose();
-      gameRef.current = null;
+      cancelled = true;
+      if (lockTimer !== null) window.clearTimeout(lockTimer);
+      game?.dispose();
+      if (gameRef.current === game) gameRef.current = null;
       document.body.style.overflow = '';
     };
   }, [screen, instance]);
@@ -190,13 +212,27 @@ export default function App() {
           )}
           {screen === 'game' && (!hud || !mapData) && (
             <div className="absolute inset-0 flex items-center justify-center bg-[#070a0f]">
-              <div className="text-center">
-                <div className="text-[11px] font-bold tracking-[0.4em] text-amber-300/80">BUILDING THEATRE</div>
-                <div className="mt-3 text-3xl font-black tracking-[0.2em] text-white/80">LOADING…</div>
-                <div className="mx-auto mt-4 h-1 w-56 overflow-hidden bg-white/10">
-                  <div className="h-full w-1/3 animate-[loading_1.1s_ease-in-out_infinite] bg-amber-300" />
+              {fatal ? (
+                <div className="mx-5 max-w-lg border border-red-300/30 bg-black/75 p-6 text-center">
+                  <div className="text-[11px] font-bold tracking-[0.35em] text-red-300">MAP LOAD FAILED</div>
+                  <p className="mt-3 text-sm text-white/75">{fatal}</p>
+                  <button className="mt-5 border border-white/25 px-4 py-2 text-[11px] font-bold tracking-widest" onClick={quit}>
+                    RETURN TO MENU
+                  </button>
                 </div>
-              </div>
+              ) : (
+                <div className="text-center">
+                  <div className="text-[11px] font-bold tracking-[0.4em] text-amber-300/80">BUILDING THEATRE</div>
+                  <div className="mt-3 text-3xl font-black tracking-[0.2em] text-white/80">LOADING…</div>
+                  <div className="mx-auto mt-4 h-1 w-56 overflow-hidden bg-white/10">
+                    <div
+                      className={loadingProgress === null ? 'h-full w-1/3 animate-[loading_1.1s_ease-in-out_infinite] bg-amber-300' : 'h-full bg-amber-300 transition-[width] duration-150'}
+                      style={loadingProgress === null ? undefined : { width: `${loadingProgress}%` }}
+                    />
+                  </div>
+                  {loadingProgress !== null && <div className="mt-2 text-[10px] tracking-[0.25em] text-white/50">GRAVEYARD ARENA · {loadingProgress}%</div>}
+                </div>
+              )}
             </div>
           )}
           {hud && hud.phase === 'playing' && !locked && !touchMode && (

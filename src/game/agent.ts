@@ -8,9 +8,11 @@ import {
   hasLineOfSight,
   resolveCollisions,
   supportHeight,
+  terrainHeightAt,
   angleDelta,
   randRange,
   type Box,
+  type TerrainHeightField,
 } from './geom';
 import { findPath, type NavGraph } from './nav';
 import { audio } from './audio';
@@ -54,6 +56,7 @@ const NAMES = ['HAVEN', 'CINDER', 'TALUS', 'ONYX', 'VANTA', 'PIKE', 'RUNE', 'DRI
 
 export interface AIWorld {
   colliders: Box[];
+  terrain?: TerrainHeightField;
   nav: NavGraph;
   agents: Agent[];
   objectives: ObjectiveSite[];
@@ -134,7 +137,7 @@ export class Agent {
       const spec = weaponById(id);
       return { spec, ammo: spec.mag, reserve: spec.reserve };
     });
-    this.rig = buildCharacter(team, this.name, this.slots[0].spec.kind);
+    this.rig = buildCharacter(team, this.name, this.slots[0].spec.model);
     this.rig.root.visible = true;
   }
 
@@ -176,7 +179,7 @@ export class Agent {
       s.reserve = s.spec.reserve;
     }
     this.slot = 0;
-    this.rig.setWeapon(this.slots[0].spec.kind);
+    this.rig.setWeapon(this.slots[0].spec.model);
     this.rig.nameplate.visible = true;
     this.rig.hitFlash = 0;
     this.rig.root.rotation.set(0, yaw, 0);
@@ -190,7 +193,14 @@ export class Agent {
     this.slot = i;
     this.reloadTimer = -1;
     this.fireCooldown = Math.max(this.fireCooldown, 0.4);
-    this.rig.setWeapon(this.slots[i].spec.kind);
+    this.rig.setWeapon(this.slots[i].spec.model);
+    return true;
+  }
+
+  unlockWeapon(id: string): boolean {
+    const spec = weaponById(id);
+    if (spec.id !== id || this.slots.some((slot) => slot.spec.id === id)) return false;
+    this.slots.push({ spec, ammo: spec.mag, reserve: spec.reserve });
     return true;
   }
 
@@ -203,7 +213,7 @@ export class Agent {
   }
 
   /* ------------------------------------------------------------ movement */
-  stepMovement(dt: number, colliders: Box[], soundDistance = Infinity) {
+  stepMovement(dt: number, colliders: Box[], soundDistance = Infinity, terrain?: TerrainHeightField) {
     const input = this.input;
     if (!this.alive) {
       input.x = 0;
@@ -250,14 +260,23 @@ export class Agent {
     }
 
     const prevFeet = this.pos.y;
+    const prevX = this.pos.x;
+    const prevZ = this.pos.z;
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
     resolveCollisions(this.pos, MOVE.radius, this.pos.y, height, colliders, MOVE.step);
+    if (terrain && terrainHeightAt(this.pos.x, this.pos.z, terrain) === undefined) {
+      this.pos.x = prevX;
+      this.pos.z = prevZ;
+      this.vel.x = 0;
+      this.vel.z = 0;
+    }
 
     this.vel.y -= MOVE.gravity * dt;
     this.pos.y += this.vel.y * dt;
 
-    const support = supportHeight(this.pos.x, this.pos.z, prevFeet, colliders, MOVE.step);
+    const terrainSupport = terrain ? terrainHeightAt(this.pos.x, this.pos.z, terrain) : undefined;
+    const support = Math.max(supportHeight(this.pos.x, this.pos.z, prevFeet, colliders, MOVE.step), terrainSupport ?? 0);
     if (this.pos.y <= support) {
       if (this.vel.y < -7 && (this.isPlayer || soundDistance < 38)) audio.footstep(true, soundDistance);
       this.pos.y = support;
@@ -374,7 +393,7 @@ export class Agent {
       const d = a.pos.distanceTo(this.pos);
       if (d > 78) continue;
       const chest = new THREE.Vector3(a.pos.x, a.pos.y + headHeight(a.crouch) - 0.25, a.pos.z);
-      if (!hasLineOfSight(eye, chest, world.colliders)) continue;
+      if (!hasLineOfSight(eye, chest, world.colliders, world.terrain)) continue;
       if (d > 5) {
         const dx = chest.x - eye.x;
         const dz = chest.z - eye.z;

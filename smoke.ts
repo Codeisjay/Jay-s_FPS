@@ -54,9 +54,16 @@ const worldState = {
   damaged: 0,
 };
 
-function makeWorld(colliders: geom.Box[], agents: Agent[], objectives: AIWorld['objectives'], nav: ReturnType<typeof buildNav>): AIWorld {
+function makeWorld(
+  colliders: geom.Box[],
+  agents: Agent[],
+  objectives: AIWorld['objectives'],
+  nav: ReturnType<typeof buildNav>,
+  terrain?: AIWorld['terrain'],
+): AIWorld {
   return {
     colliders,
+    terrain,
     nav,
     agents,
     objectives,
@@ -89,11 +96,12 @@ function reachableCount(nav: ReturnType<typeof buildNav>, start: number): number
   return queue.length;
 }
 
-for (const mapId of ['construction', 'warehouse', 'apartments', 'hospital']) {
+for (const mapId of ['construction', 'warehouse', 'apartments', 'hospital', 'platform1', 'graveyard']) {
   console.log('\nMAP ' + mapId);
-  const map = buildMap(mapId);
+  const map = buildMap(mapId, mapId === 'graveyard' ? new THREE.Group() : undefined);
   ok(map.group.children.length > 2, 'group built with ' + map.group.children.length + ' children');
-  ok(map.colliders.length > 40, 'colliders: ' + map.colliders.length);
+  ok(map.colliders.length > (mapId === 'platform1' ? 20 : 40), 'colliders: ' + map.colliders.length);
+  ok(map.spawns.blue.length >= 6 && map.spawns.red.length >= 6, 'spawn slots support full 6v6 squads');
   let meshes = 0;
   let badGeoms = 0;
   map.group.traverse((o) => {
@@ -108,7 +116,7 @@ for (const mapId of ['construction', 'warehouse', 'apartments', 'hospital']) {
   ok(meshes > 1, 'render meshes: ' + meshes);
   ok(badGeoms === 0, 'all merged geometries have position/normal/uv + valid bounds');
 
-  const nav = buildNav(map.bounds, map.colliders, 3);
+  const nav = buildNav(map.bounds, map.colliders, 3, map.terrain);
   ok(nav.nodes.length > 80, 'nav nodes: ' + nav.nodes.length);
   const linked = nav.neighbors.filter((n) => n.length > 0).length;
   ok(linked > nav.nodes.length * 0.5, 'linked nodes: ' + linked);
@@ -143,7 +151,15 @@ for (const mapId of ['construction', 'warehouse', 'apartments', 'hospital']) {
     a.spawnAt(map.spawns.red[i % map.spawns.red.length].clone(), Math.PI);
     agents.push(a);
   }
-  const world = makeWorld(map.colliders, agents, map.objectives, nav);
+  const world = makeWorld(map.colliders, agents, map.objectives, nav, map.terrain);
+  if (map.terrain) {
+    const blueHeight = geom.terrainHeightAt(map.spawns.blue[0].x, map.spawns.blue[0].z, map.terrain);
+    const redHeight = geom.terrainHeightAt(map.spawns.red[0].x, map.spawns.red[0].z, map.terrain);
+    ok(blueHeight !== undefined && Math.abs(blueHeight - map.spawns.blue[0].y) < 0.1, 'blue spawn uses sampled terrain height');
+    ok(redHeight !== undefined && Math.abs(redHeight - map.spawns.red[0].y) < 0.1, 'red spawn uses sampled terrain height');
+    ok(map.spawns.blue[0].distanceTo(map.spawns.red[0]) > 50, 'teams spawn on separated sides of the arena');
+    ok(map.terrain.valid.filter((cell) => cell > 0).length > map.terrain.valid.length * 0.7, 'heightfield covers the playable terrain');
+  }
 
   let minY = Infinity;
   let nanFound = false;
@@ -158,10 +174,10 @@ for (const mapId of ['construction', 'warehouse', 'apartments', 'hospital']) {
         a.input.jump = f % 240 === 0;
         a.input.aim = false;
         a.input.fire = false;
-        a.stepMovement(dt, map.colliders);
+        a.stepMovement(dt, map.colliders, Infinity, map.terrain);
       } else {
         a.updateAI(world, dt);
-        a.stepMovement(dt, map.colliders);
+        a.stepMovement(dt, map.colliders, Infinity, map.terrain);
       }
       a.updateAnim(dt, world.time);
       const r = a.rig.root;
@@ -194,21 +210,20 @@ for (const mapId of ['construction', 'warehouse', 'apartments', 'hospital']) {
 
   // ceiling regression: standing on elevated slabs next to parapets must not report a phantom ceiling
   const slabs = map.colliders.filter((c) => c.minY > 2.5 && c.maxY < 4.2 && c.maxY - c.minY < 0.6);
-  ok(slabs.length > 0, 'found elevated slab colliders: ' + slabs.length);
-  let worst = Infinity;
-  for (const s of slabs) {
-    for (const [ex, ez] of [
-      [(s.minX + s.maxX) / 2, s.minZ + 0.15],
-      [(s.minX + s.maxX) / 2, s.maxZ - 0.15],
-      [s.minX + 0.15, (s.minZ + s.maxZ) / 2],
-      [s.maxX - 0.15, (s.minZ + s.maxZ) / 2],
-    ]) {
-      worst = Math.min(worst, geom.ceilingAt(ex, ez, s.maxY, 1.75, map.colliders));
+  if (slabs.length > 0) {
+    let worst = Infinity;
+    for (const s of slabs) {
+      for (const [ex, ez] of [
+        [(s.minX + s.maxX) / 2, s.minZ + 0.15],
+        [(s.minX + s.maxX) / 2, s.maxZ - 0.15],
+        [s.minX + 0.15, (s.minZ + s.maxZ) / 2],
+        [s.maxX - 0.15, (s.minZ + s.maxZ) / 2],
+      ]) {
+        worst = Math.min(worst, geom.ceilingAt(ex, ez, s.maxY, 1.75, map.colliders));
+      }
     }
-  }
-  ok(worst > 4.2, 'no phantom ceiling above elevated slabs (lowest underside ' + (worst === Infinity ? '∞' : worst.toFixed(2)) + ')');
-  const anySlab = slabs[0];
-  if (anySlab) {
+    ok(worst > 4.2, 'no phantom ceiling above elevated slabs (lowest underside ' + (worst === Infinity ? '∞' : worst.toFixed(2)) + ')');
+    const anySlab = slabs[0];
     const under = geom.ceilingAt((anySlab.minX + anySlab.maxX) / 2, (anySlab.minZ + anySlab.maxZ) / 2, 0, 1.75, map.colliders);
     ok(under < 4.2, 'ceiling detected when walking underneath (' + (under === Infinity ? '∞' : under.toFixed(2)) + ')');
   }

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { Difficulty, HudState, MatchOptions } from '../game/Game';
+import { loadPlayerProgress, xpToNextLevel } from '../game/progression';
+import { WEAPONS } from '../game/weapons';
 import { TEAM_COLOR } from './Hud';
 
 const MAPS = [
@@ -35,6 +37,22 @@ const MAPS = [
     accent: '#9ac6c1',
     image: '/assets/maps/hospital.svg',
   },
+  {
+    id: 'platform1',
+    name: 'NEW DELHI — PLATFORM ONE',
+    tag: 'RAILWAY PLATFORM',
+    desc: 'An open-air historic station with an antique locomotive, red coaches, overhead wires, benches and signal towers.',
+    accent: '#e9c56b',
+    image: '/assets/maps/platform1.svg',
+  },
+  {
+    id: 'graveyard',
+    name: 'GRAVEYARD — TACTICAL COMBAT ARENA',
+    tag: 'HILLSIDE / FLANKING ROUTES',
+    desc: 'A complete scanned burial ground with stone enclosures, winding paths, and separated squad entry points.',
+    accent: '#a8c58a',
+    image: '/assets/maps/graveyard.svg',
+  },
 ];
 
 const DIFFS: { id: Difficulty; name: string; desc: string }[] = [
@@ -66,6 +84,7 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
   const [teamSize, setTeamSize] = useState(5);
   const [minutes, setMinutes] = useState(6);
   const [sens, setSens] = useState(1.95);
+  const [profile] = useState(loadPlayerProgress);
 
   const start = () =>
     onStart({
@@ -105,7 +124,9 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
               JAY'S <span className="text-emerald-300">FPS</span>
             </h1>
             <p className="mt-1 max-w-xl text-sm text-white/60">
-              {touchMode ? 'Touch controls · landscape fullscreen recommended · four arenas.' : 'An original first-person tactical shooter. Two squads, two capture points and four dangerous arenas.'}
+              {touchMode
+                ? `Touch controls · landscape fullscreen recommended · ${MAPS.length} combat zones.`
+                : `An original first-person tactical shooter. Two squads, two capture points and ${MAPS.length} combat zones.`}
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-[10px] tracking-[0.25em] text-white/45">
@@ -254,7 +275,7 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
                   ['C', 'Crouch'],
                   ['SHIFT', 'Sprint'],
                   ['E', 'Interact (rearm cache)'],
-                  ['1 2 3 / Q', 'Switch weapon'],
+                  ['1-6 / Q', 'Switch weapon'],
                   ['TAB', 'Scoreboard'],
                   ['ESC', 'Pause'],
                 ]).map(([k, v]) => (
@@ -282,9 +303,76 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
                 </li>
               </ul>
             </div>
+            <div className="border border-emerald-300/20 bg-black/50 p-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-bold tracking-[0.35em] text-white/60">OPERATOR PROGRESSION</h3>
+                <span className="font-mono text-lg font-bold text-emerald-300">LEVEL {profile.level}</span>
+              </div>
+              <div className="mt-2 flex justify-between text-[10px] tracking-widest text-white/50">
+                <span>EXPERIENCE</span>
+                <span>{profile.xp} / {xpToNextLevel(profile.level)} XP</span>
+              </div>
+              <div className="mt-1 h-1.5 bg-white/10">
+                <div className="h-full bg-emerald-300" style={{ width: `${(profile.xp / xpToNextLevel(profile.level)) * 100}%` }} />
+              </div>
+              <p className="mt-2 text-[10px] text-white/45">Earn XP from kills and objective captures. Progress saves in this browser.</p>
+              <div className="mt-3 space-y-1.5">
+                {[...WEAPONS].sort((a, b) => a.unlockLevel - b.unlockLevel).map((weapon) => {
+                  const unlocked = weapon.unlockLevel <= profile.level;
+                  return (
+                    <div key={weapon.id} className="flex justify-between gap-2 text-[10px] tracking-widest">
+                      <span className={unlocked ? 'text-white/75' : 'text-white/35'}>{weapon.name}</span>
+                      <span className={unlocked ? 'text-emerald-300' : 'text-amber-300/70'}>
+                        {unlocked ? 'UNLOCKED' : `LEVEL ${weapon.unlockLevel}`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
             <div className="border border-white/12 bg-black/40 p-4 text-[10px] leading-relaxed text-white/40">
-              Jay's FPS is an original fictional game. All characters, environments, equipment names and interfaces are
-              original creations built procedurally for this project — no third-party assets, maps or branding are used.
+              <p>Jay's FPS is an original fictional game with procedural environments and curated third-party assets.</p>
+              <p className="mt-2">
+                Railway model:{' '}
+                <a
+                  className="text-white/65 underline underline-offset-2"
+                  href="https://sketchfab.com/3d-models/station-antiques-locomotive-cars-blocking-xyz-c1196cb3f1074266b0dd739ea9b5b916"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Station Antiques locomotive Cars | Blocking XYZ
+                </a>{' '}
+                by{' '}
+                <a className="text-white/65 underline underline-offset-2" href="https://sketchfab.com/milapixia" target="_blank" rel="noreferrer">
+                  milapixia
+                </a>
+                , licensed under{' '}
+                <a className="text-white/65 underline underline-offset-2" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+                  CC BY 4.0
+                </a>
+                .
+                {' '}Modified for the game: scaled, recolored, and the road base omitted.
+              </p>
+              <p className="mt-2">
+                Graveyard environment:{' '}
+                <a
+                  className="text-white/65 underline underline-offset-2"
+                  href="https://sketchfab.com/3d-models/cragg-graveyard-ballyard-tn031-010003-a606871372c149269be896012d9c5a00"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Cragg Graveyard Ballyard TN031-010003-
+                </a>{' '}
+                by{' '}
+                <a className="text-white/65 underline underline-offset-2" href="https://sketchfab.com/caimin" target="_blank" rel="noreferrer">
+                  Archaeological Survey of Ireland
+                </a>
+                , licensed under{' '}
+                <a className="text-white/65 underline underline-offset-2" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+                  CC BY 4.0
+                </a>
+                . Geometry compressed; source textures retained.
+              </p>
             </div>
           </aside>
         </div>

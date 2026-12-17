@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildGun } from './weapons';
+import { buildGun, gunDimensions, type WeaponModelKind } from './weapons';
 import { fabricTexture } from './textures';
 import { TEAMS } from './character';
 import { clamp, lerp } from './geom';
@@ -69,14 +69,14 @@ export class PlayerViewModel {
   private readonly gunHolder = new THREE.Group();
   private flash: THREE.Mesh;
   private gun: THREE.Group;
-  private gunKind: 'rifle' | 'dmr' | 'smg';
+  private gunKind: WeaponModelKind;
   private fireFlash = 0;
   private interactionTime = 0;
   private weaponChange = 0;
   private sway = new THREE.Vector2();
   private bob = new THREE.Vector2();
 
-  constructor(camera: THREE.PerspectiveCamera, team: 'blue' | 'red', kind: 'rifle' | 'dmr' | 'smg') {
+  constructor(camera: THREE.PerspectiveCamera, team: 'blue' | 'red', kind: WeaponModelKind) {
     const sleeveMaterial = fabric(TEAMS[team].uniform);
     const gloveMaterial = glove(team === 'blue' ? 0x202a38 : 0x3a3b30);
     this.leftArm = makeArm(sleeveMaterial, gloveMaterial);
@@ -88,7 +88,8 @@ export class PlayerViewModel {
     this.gunHolder.add(this.gun);
     this.root.add(this.leftArm.group, this.rightArm.group, this.gunHolder);
 
-    this.muzzle.position.set(0, 0.008, -(kind === 'dmr' ? 0.62 * 0.72 + 0.55 : kind === 'smg' ? 0.36 * 0.72 + 0.26 : 0.48 * 0.72 + 0.4) - 0.08);
+    const { bodyLen, barrelLen } = gunDimensions(kind);
+    this.muzzle.position.set(0, 0.008, -(bodyLen * 0.72 + barrelLen) - 0.08);
     this.gun.add(this.muzzle);
     this.flash = new THREE.Mesh(
       new THREE.SphereGeometry(0.075, 10, 8),
@@ -103,15 +104,15 @@ export class PlayerViewModel {
     this.updateArms(0, 0);
   }
 
-  setWeapon(kind: 'rifle' | 'dmr' | 'smg') {
+  setWeapon(kind: WeaponModelKind) {
     if (kind === this.gunKind) return;
     this.gunHolder.clear();
     this.gunKind = kind;
     this.gun = buildGun(kind);
     this.gun.scale.setScalar(0.9);
     this.gunHolder.add(this.gun);
-    const barrel = kind === 'dmr' ? 0.62 * 0.72 + 0.55 : kind === 'smg' ? 0.36 * 0.72 + 0.26 : 0.48 * 0.72 + 0.4;
-    this.muzzle.position.set(0, 0.008, -barrel - 0.08);
+    const { bodyLen, barrelLen } = gunDimensions(kind);
+    this.muzzle.position.set(0, 0.008, -(bodyLen * 0.72 + barrelLen) - 0.08);
     this.gun.add(this.muzzle);
     this.flash = new THREE.Mesh(
       new THREE.SphereGeometry(0.075, 10, 8),

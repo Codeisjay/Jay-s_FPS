@@ -10,6 +10,70 @@ export interface Box {
   maxZ: number;
 }
 
+export interface TerrainHeightField {
+  originX: number;
+  originZ: number;
+  cellSize: number;
+  width: number;
+  depth: number;
+  heights: Float32Array;
+  valid: Uint8Array;
+}
+
+export function terrainHeightAt(x: number, z: number, terrain: TerrainHeightField): number | undefined {
+  const { originX, originZ, cellSize, width, depth } = terrain;
+  if (
+    x < originX ||
+    z < originZ ||
+    x > originX + width * cellSize ||
+    z > originZ + depth * cellSize
+  ) {
+    return undefined;
+  }
+
+  const gridX = (x - originX) / cellSize - 0.5;
+  const gridZ = (z - originZ) / cellSize - 0.5;
+  const x0 = Math.floor(gridX);
+  const z0 = Math.floor(gridZ);
+  const tx = gridX - x0;
+  const tz = gridZ - z0;
+  let weightedHeight = 0;
+  let totalWeight = 0;
+  for (let dz = 0; dz <= 1; dz++) {
+    for (let dx = 0; dx <= 1; dx++) {
+      const ix = x0 + dx;
+      const iz = z0 + dz;
+      if (ix < 0 || iz < 0 || ix >= width || iz >= depth) continue;
+      const index = iz * width + ix;
+      if (!terrain.valid[index]) continue;
+      const height = terrain.heights[index];
+      if (!Number.isFinite(height)) continue;
+      const weight = (dx ? tx : 1 - tx) * (dz ? tz : 1 - tz);
+      weightedHeight += height * weight;
+      totalWeight += weight;
+    }
+  }
+  return totalWeight >= 0.25 ? weightedHeight / totalWeight : undefined;
+}
+
+export function rayTerrainT(
+  origin: THREE.Vector3,
+  direction: THREE.Vector3,
+  maxDistance: number,
+  terrain: TerrainHeightField,
+): number {
+  const step = Math.max(0.35, terrain.cellSize * 0.5);
+  for (let distance = 0; distance <= maxDistance; distance += step) {
+    const height = terrainHeightAt(
+      origin.x + direction.x * distance,
+      origin.z + direction.z * distance,
+      terrain,
+    );
+    if (height !== undefined && origin.y + direction.y * distance <= height + 0.03) return distance;
+  }
+  return Infinity;
+}
+
 export function makeBox(cx: number, cy: number, cz: number, w: number, h: number, d: number): Box {
   return {
     minX: cx - w / 2,
@@ -97,6 +161,7 @@ export function segmentBlocked(
   b: THREE.Vector3,
   boxes: Box[],
   ignoreLow = true,
+  terrain?: TerrainHeightField,
 ): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -112,12 +177,12 @@ export function segmentBlocked(
     const t = rayBoxT(a.x, a.y, a.z, ix, iy, iz, bx);
     if (t !== Infinity && t <= len) return true;
   }
-  return false;
+  return terrain ? rayTerrainT(a, new THREE.Vector3(ix, iy, iz), len, terrain) <= len : false;
 }
 
 /** Cheapest possible LOS test used by AI many times per second. */
-export function hasLineOfSight(a: THREE.Vector3, b: THREE.Vector3, boxes: Box[]): boolean {
-  return !segmentBlocked(a, b, boxes, true);
+export function hasLineOfSight(a: THREE.Vector3, b: THREE.Vector3, boxes: Box[], terrain?: TerrainHeightField): boolean {
+  return !segmentBlocked(a, b, boxes, true, terrain);
 }
 
 /** Ground support height directly under a point (for standing on crates / stairs). */

@@ -2,11 +2,32 @@ import * as THREE from 'three';
 import { Agent, type AIWorld, type Team } from './agent';
 import { buildMap, baseLights, setObjectiveVisual, type GameMap, type ObjectiveSite } from './maps';
 import { buildNav, type NavGraph } from './nav';
-import { rayBoxT, raySphereT, segmentBlocked, clamp, randRange, lerp, type Box } from './geom';
+import {
+  rayBoxT,
+  raySphereT,
+  rayTerrainT,
+  segmentBlocked,
+  terrainHeightAt,
+  clamp,
+  randRange,
+  lerp,
+  type Box,
+  type TerrainHeightField,
+} from './geom';
 import { audio } from './audio';
 import { glowTexture } from './textures';
 import { PlayerViewModel } from './viewmodel';
 import { headHeight } from './character';
+import {
+  addPlayerXp,
+  KILL_XP,
+  loadPlayerProgress,
+  OBJECTIVE_CAPTURE_XP,
+  savePlayerProgress,
+  unlockedWeapons,
+  xpToNextLevel,
+  type PlayerProgress,
+} from './progression';
 
 export type Difficulty = 'recruit' | 'operator' | 'veteran';
 export type Phase = 'playing' | 'paused' | 'ended';
@@ -70,6 +91,9 @@ export interface HudState {
   kills: number;
   deaths: number;
   streak: number;
+  playerLevel: number;
+  playerXp: number;
+  nextLevelXp: number;
   fps: number;
   canInteract: boolean;
   interactHint: string;
@@ -108,8 +132,10 @@ export class Game implements AIWorld {
   nav: NavGraph;
   agents: Agent[] = [];
   player: Agent;
+  private spawnedAgents = new Set<Agent>();
   private viewModel: PlayerViewModel;
   colliders: Box[];
+  terrain?: TerrainHeightField;
   objectives: ObjectiveSite[];
 
   phase: Phase = 'playing';
@@ -131,6 +157,7 @@ export class Game implements AIWorld {
   fps = 60;
 
   private opts: MatchOptions;
+  private progress: PlayerProgress;
   private keys = new Set<string>();
   private mouseDown = [false, false];
   private justPressed = [false, false];
@@ -170,6 +197,7 @@ export class Game implements AIWorld {
     this.onStateCb = onState;
     this.timeLeft = opts.matchTime;
     this.scoreLimit = opts.scoreLimit;
+    this.progress = loadPlayerProgress();
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.applyRenderResolution();
@@ -195,12 +223,13 @@ export class Game implements AIWorld {
     }
 
     this.colliders = this.map.colliders;
+    this.terrain = this.map.terrain;
     this.objectives = this.map.objectives;
-    this.nav = buildNav(this.map.bounds, this.colliders, 3);
+    this.nav = buildNav(this.map.bounds, this.colliders, 3, this.terrain);
 
     // ---- agents
     const diff = DIFFICULTY[opts.difficulty];
-    this.player = new Agent(opts.team, true, 'RAVEN-1', ['ar9', 'smg7', 'dmr12'], 1);
+    this.player = new Agent(opts.team, true, 'RAVEN-1', unlockedWeapons(this.progress.level).map((weapon) => weapon.id), 1);
     this.player.maxHealth = 100;
     this.agents.push(this.player);
     const blueBots = opts.teamSize - (opts.team === 'blue' ? 1 : 0);
@@ -224,7 +253,7 @@ export class Game implements AIWorld {
       a.rig.nameplate.visible = !a.isPlayer && a.team === opts.team;
       this.respawn(a, true);
     }
-    this.viewModel = new PlayerViewModel(this.camera, this.player.team, this.player.slotState.spec.kind);
+    this.viewModel = new PlayerViewModel(this.camera, this.player.team, this.player.slotState.spec.model);
 
     this.buildCaches();
     this.initEffects();
@@ -245,16 +274,19 @@ export class Game implements AIWorld {
   /* ------------------------------------------------------------- setup */
   private buildCaches() {
     for (const team of ['blue', 'red'] as Team[]) {
-      const base = this.map.spawns[team][0];
-      const pos = new THREE.Vector3(base.x + (team === 'blue' ? 2.6 : -2.6), 0, base.z);
+      const base = this.agents.find((agent) => agent.team === team)?.pos ?? this.map.spawns[team][0];
+      const x = base.x + (team === 'blue' ? 2.6 : -2.6);
+      const y = this.terrain ? terrainHeightAt(x, base.z, this.terrain) : 0;
+      if (y === undefined) throw new Error(`No walkable ground was sampled for the ${team} rearm cache.`);
+      const pos = new THREE.Vector3(x, y, base.z);
       const g = new THREE.Group();
       const crateMat = new THREE.MeshStandardMaterial({ color: team === 'blue' ? 0x24405e : 0x4a4232, roughness: 0.7, metalness: 0.2 });
       const crate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 1.0), crateMat);
-      crate.position.set(pos.x, 0.5, pos.z);
+      crate.position.set(pos.x, pos.y + 0.5, pos.z);
       crate.castShadow = true;
       g.add(crate);
       const lid = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.14, 1.05), new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.5 }));
-      lid.position.set(pos.x, 1.05, pos.z);
+      lid.position.set(pos.x, pos.y + 1.05, pos.z);
       g.add(lid);
       const glow = new THREE.Sprite(
         new THREE.SpriteMaterial({
@@ -265,7 +297,7 @@ export class Game implements AIWorld {
         }),
       );
       glow.scale.set(3.4, 3.4, 1);
-      glow.position.set(pos.x, 1.6, pos.z);
+      glow.position.set(pos.x, pos.y + 1.6, pos.z);
       g.add(glow);
       this.scene.add(g);
       this.caches.push({ pos, team, group: g, cooldown: 0 });
@@ -389,9 +421,7 @@ export class Game implements AIWorld {
     if (this.phase !== 'playing') return;
     this.keys.add(e.code);
     if (e.code === 'KeyR') this.player.startReload();
-    if (e.code === 'Digit1') this.player.switchSlot(0);
-    if (e.code === 'Digit2') this.player.switchSlot(1);
-    if (e.code === 'Digit3') this.player.switchSlot(2);
+    if (e.code.startsWith('Digit')) this.player.switchSlot(Number(e.code.slice(5)) - 1);
     if (e.code === 'KeyQ') this.player.switchSlot((this.player.slot + 1) % this.player.slots.length);
     if (e.code === 'KeyE') this.tryInteract();
     if (e.code === 'Space') e.preventDefault();
@@ -474,7 +504,7 @@ export class Game implements AIWorld {
 
       const aimY = agent.pos.y + headHeight(agent.crouch) - 0.22;
       this.touchAimPoint.set(agent.pos.x, aimY, agent.pos.z);
-      if (segmentBlocked(this.touchAimOrigin, this.touchAimPoint, this.colliders, false)) continue;
+      if (segmentBlocked(this.touchAimOrigin, this.touchAimPoint, this.colliders, false, this.terrain)) continue;
 
       const desiredYaw = Math.atan2(dx, dz);
       const desiredPitch = Math.atan2(aimY - this.touchAimOrigin.y, distance);
@@ -587,10 +617,10 @@ export class Game implements AIWorld {
     // ---- simulate agents
     for (const a of this.agents) {
       if (a.isPlayer) {
-        a.stepMovement(dt, this.colliders, 0);
+        a.stepMovement(dt, this.colliders, 0, this.terrain);
       } else {
         if (a.alive) a.updateAI(this, dt);
-        a.stepMovement(dt, this.colliders, a.pos.distanceTo(p.pos));
+        a.stepMovement(dt, this.colliders, a.pos.distanceTo(p.pos), this.terrain);
       }
       a.updateAnim(dt, this.time);
       if (!a.input.fire) a.fireLatch = false;
@@ -640,7 +670,7 @@ export class Game implements AIWorld {
     // ---- effects + camera
     this.updateEffects(dt);
     this.updateCamera(dt);
-    this.viewModel.setWeapon(p.slotState.spec.kind);
+    this.viewModel.setWeapon(p.slotState.spec.model);
     this.viewModel.update({
       time: this.time,
       dt,
@@ -672,6 +702,15 @@ export class Game implements AIWorld {
     cache.cooldown = 12;
     this.viewModel.interact();
     audio.reloadEnd();
+  }
+
+  private awardProgress(amount: number) {
+    const previousLevel = this.progress.level;
+    this.progress = addPlayerXp(this.progress, amount);
+    savePlayerProgress(this.progress);
+    if (this.progress.level > previousLevel) {
+      for (const weapon of unlockedWeapons(this.progress.level)) this.player.unlockWeapon(weapon.id);
+    }
   }
 
   /* ------------------------------------------------------------ combat */
@@ -732,6 +771,13 @@ export class Game implements AIWorld {
       const t = rayBoxT(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, bx);
       if (t < bestT) {
         bestT = t;
+        hitAgent = null;
+      }
+    }
+    if (this.terrain) {
+      const terrainHit = rayTerrainT(origin, dir, bestT, this.terrain);
+      if (terrainHit < bestT) {
+        bestT = terrainHit;
         hitAgent = null;
       }
     }
@@ -801,6 +847,7 @@ export class Game implements AIWorld {
       attacker.kills++;
       attacker.streak++;
       attacker.score += KILL_SCORE;
+      if (attacker.isPlayer) this.awardProgress(KILL_XP);
       const killId = this.feedId++;
       this.killfeed.push({
         id: killId,
@@ -846,7 +893,10 @@ export class Game implements AIWorld {
           this.objectiveTakenAt[o.id] = this.time;
           audio.objectiveTaken(presence);
           for (const a of this.agents) {
-            if (a.team === presence && Math.hypot(a.pos.x - o.position.x, a.pos.z - o.position.z) < o.radius + 6) a.score += 150;
+            if (a.team === presence && Math.hypot(a.pos.x - o.position.x, a.pos.z - o.position.z) < o.radius + 6) {
+              a.score += 150;
+              if (a.isPlayer) this.awardProgress(OBJECTIVE_CAPTURE_XP);
+            }
           }
         }
       } else if (!presence && o.owner === 'none' && o.progress > 0) {
@@ -873,22 +923,27 @@ export class Game implements AIWorld {
   /* -------------------------------------------------------------- flow */
   private respawn(a: Agent, initial: boolean) {
     const spawns = this.map.spawns[a.team];
-    let best = spawns[0];
+    const placed = this.agents.filter(
+      (other) => other !== a && (initial ? this.spawnedAgents.has(other) : other.alive),
+    );
+    let best = spawns[Math.floor(Math.random() * spawns.length)];
     let bestScore = -Infinity;
-    for (const s of spawns) {
-      let minDist = Infinity;
-      for (const o of this.agents) {
-        if (o.team === a.team || (!o.alive && !initial)) continue;
-        minDist = Math.min(minDist, Math.hypot(o.pos.x - s.x, o.pos.z - s.z));
-      }
-      const jitter = randRange(0, 6);
-      if (minDist + jitter > bestScore) {
-        bestScore = minDist + jitter;
-        best = s;
+    if (placed.length > 0) {
+      for (const s of spawns) {
+        let minDist = Infinity;
+        for (const other of placed) {
+          minDist = Math.min(minDist, Math.hypot(other.pos.x - s.x, other.pos.z - s.z));
+        }
+        const score = minDist + randRange(0, 0.5);
+        if (score > bestScore) {
+          bestScore = score;
+          best = s;
+        }
       }
     }
     // face the middle of the map
     a.spawnAt(best.clone(), Math.atan2(-best.x, -best.z));
+    this.spawnedAgents.add(a);
   }
 
   private endMatch() {
@@ -942,6 +997,7 @@ export class Game implements AIWorld {
       o.owner = 'none';
       o.progress = 0;
     }
+    this.spawnedAgents.clear();
     for (const a of this.agents) {
       a.kills = 0;
       a.deaths = 0;
@@ -1151,6 +1207,9 @@ export class Game implements AIWorld {
       kills: p.kills,
       deaths: p.deaths,
       streak: p.streak,
+      playerLevel: this.progress.level,
+      playerXp: this.progress.xp,
+      nextLevelXp: xpToNextLevel(this.progress.level),
       fps: this.fps,
       canInteract: this.interactReady,
       interactHint: this.interactHint,

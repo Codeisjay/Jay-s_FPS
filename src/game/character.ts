@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fabricTexture } from './textures';
-import { buildGun, weaponById, type WeaponSpec } from './weapons';
+import { buildGun, gunDimensions, type WeaponSpec } from './weapons';
 import { clamp, lerp } from './geom';
 
 export interface TeamStyle {
@@ -60,8 +60,8 @@ export interface CharacterRig {
   uniforms: THREE.MeshStandardMaterial[];
   phase: number;
   hitFlash: number;
-  gunKind: WeaponSpec['kind'];
-  setWeapon(kind: WeaponSpec['kind']): void;
+  gunKind: WeaponSpec['model'];
+  setWeapon(kind: WeaponSpec['model']): void;
   dispose(): void;
 }
 
@@ -181,7 +181,7 @@ function makeEnemyPointer(): THREE.Sprite {
   return pointer;
 }
 
-export function buildCharacter(team: 'blue' | 'red', name: string, weapon: WeaponSpec['kind']): CharacterRig {
+export function buildCharacter(team: 'blue' | 'red', name: string, weapon: WeaponSpec['model']): CharacterRig {
   const style = TEAMS[team];
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -417,20 +417,18 @@ export function buildCharacter(team: 'blue' | 'red', name: string, weapon: Weapo
     phase: Math.random() * 6,
     hitFlash: 0,
     gunKind: weapon,
-    setWeapon(kind: WeaponSpec['kind']) {
+    setWeapon(kind: WeaponSpec['model']) {
       if (kind === rig.gunKind) return;
-      const spec = weaponById(kind);
-      rig.gunKind = spec.kind;
+      rig.gunKind = kind;
       gunMount.remove(rig.gun);
-      const newGun = buildGun(spec.kind);
+      const newGun = buildGun(kind);
       newGun.rotation.y = Math.PI;
       gunMount.add(newGun);
       rig.gun = newGun;
       rig.magazine = newGun.getObjectByName('magazine') ?? null;
-      const bl = spec.kind === 'dmr' ? 0.62 : spec.kind === 'smg' ? 0.36 : 0.48;
-      const brl = spec.kind === 'dmr' ? 0.55 : spec.kind === 'smg' ? 0.26 : 0.4;
-      muzzle.position.set(0, 0.008, bl * 0.72 + brl + 0.08);
-      flash.position.set(0, 0.01, bl * 0.72 + brl + 0.1);
+      const { bodyLen, barrelLen } = gunDimensions(kind);
+      muzzle.position.set(0, 0.008, bodyLen * 0.72 + barrelLen + 0.08);
+      flash.position.set(0, 0.01, bodyLen * 0.72 + barrelLen + 0.1);
     },
     dispose() {
       root.traverse((o) => {
@@ -548,7 +546,8 @@ export function updateCharacter(rig: CharacterRig, s: AnimState) {
     rig.gunMount.rotation.z = reloadDip * 0.12;
   }
   if (rig.magazine) {
-    rig.magazine.position.y = -0.055 - (rig.gunKind === 'smg' ? 0.16 : 0.22) / 2 + 0.03 - magT * 0.24;
+    const magHeight = gunDimensions(rig.gunKind).magHeight;
+    rig.magazine.position.y = -0.055 - magHeight / 2 + 0.03 - magT * 0.24;
   }
 
   // ---- arms via IK

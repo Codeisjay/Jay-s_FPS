@@ -246,6 +246,15 @@ export function Hud({ state, mapData, mobile = false }: { state: HudState; mapDa
           <span>{mapData.mapName}</span>
           <span>{state.fps} FPS</span>
         </div>
+        <div className="mt-1 border border-emerald-300/20 bg-black/60 px-1.5 py-1">
+          <div className="flex justify-between gap-2 text-[8px] font-bold tracking-widest text-emerald-200">
+            <span>LV {state.playerLevel}</span>
+            <span>{state.playerXp}/{state.nextLevelXp} XP</span>
+          </div>
+          <div className="mt-1 h-1 bg-white/10">
+            <div className="h-full bg-emerald-300" style={{ width: `${(state.playerXp / state.nextLevelXp) * 100}%` }} />
+          </div>
+        </div>
       </div>
 
       <Crosshair state={state} />
