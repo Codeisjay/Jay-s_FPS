@@ -143,6 +143,7 @@ export class AudioEngine {
     if (restart) this.enemyHurtSound.pause();
     this.enemyHurtSound.currentTime = 0;
     void this.enemyHurtSound.play().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       console.warn('Enemy hurt sound could not be played:', error);
     });
   }
