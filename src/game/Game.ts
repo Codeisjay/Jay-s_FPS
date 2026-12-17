@@ -169,6 +169,8 @@ export class Game implements AIWorld {
   camKick = 0;
   camRoll = 0;
   fps = 60;
+  private cameraShakeTime = 0;
+  private cameraShakeStrength = 0;
 
   private opts: MatchOptions;
   private progress: PlayerProgress;
@@ -728,6 +730,8 @@ export class Game implements AIWorld {
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.6);
     this.camKick = Math.max(0, this.camKick - dt * 7);
     this.camRoll = lerp(this.camRoll, -this.player.input.x * 0.02, 1 - Math.exp(-8 * dt));
+    this.cameraShakeTime = Math.max(0, this.cameraShakeTime - dt);
+    if (this.cameraShakeTime === 0) this.cameraShakeStrength = 0;
     this.hitMarker = Math.max(0, this.hitMarker - dt);
   }
 
@@ -799,6 +803,11 @@ export class Game implements AIWorld {
     this.scene.remove(grenade.mesh);
     grenade.mesh.geometry.dispose();
     (grenade.mesh.material as THREE.Material).dispose();
+    const blastDistance = this.player.pos.distanceTo(origin);
+    audio.explosion(blastDistance);
+    const shake = clamp(1 - blastDistance / 26, 0, 1);
+    this.cameraShakeStrength = Math.max(this.cameraShakeStrength, shake);
+    this.cameraShakeTime = Math.max(this.cameraShakeTime, 0.42 * shake);
 
     const radius = 6;
     for (const target of this.agents) {
@@ -1121,6 +1130,8 @@ export class Game implements AIWorld {
     this.grenadesRemaining = 3;
     this.medkitsRemaining = 1;
     this.grenadeSelected = false;
+    this.cameraShakeTime = 0;
+    this.cameraShakeStrength = 0;
     this.time = 0;
     this.timeLeft = this.opts.matchTime;
     this.scoreBlue = 0;
@@ -1157,9 +1168,14 @@ export class Game implements AIWorld {
     this.camera.position.copy(pivot);
     this.cameraTarget.copy(pivot).addScaledVector(dir, 12);
     this.camera.lookAt(this.cameraTarget);
-    if (this.camKick > 0) {
-      this.camera.rotateX(this.camKick * 0.12);
-      this.camera.rotateZ(this.camRoll + randRange(-1, 1) * this.camKick * 0.01);
+    const shake = this.cameraShakeStrength * clamp(this.cameraShakeTime / 0.42, 0, 1);
+    if (shake > 0) {
+      this.camera.position.x += randRange(-1, 1) * shake * 0.06;
+      this.camera.position.y += randRange(-1, 1) * shake * 0.045;
+    }
+    if (this.camKick > 0 || shake > 0) {
+      this.camera.rotateX(this.camKick * 0.12 + randRange(-1, 1) * shake * 0.055);
+      this.camera.rotateZ(this.camRoll + randRange(-1, 1) * (this.camKick * 0.01 + shake * 0.065));
     }
     const fov = aiming ? 52 : 72;
     if (Math.abs(this.camera.fov - fov) > 0.05) {

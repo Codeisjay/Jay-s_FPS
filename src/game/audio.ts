@@ -1,4 +1,4 @@
-/** Fully synthesised audio: no external assets, everything generated with WebAudio. */
+/** Combines local sound assets with synthesised WebAudio effects. */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -82,10 +82,11 @@ export class AudioEngine {
     source.playbackRate.value = kind === 'dmr' ? 0.9 : kind === 'smg' ? 1.08 : 1;
     const gain = this.ctx.createGain();
     const attenuation = Math.max(0.06, 1 / (1 + distance * 0.045));
-    gain.gain.value = (kind === 'dmr' ? 0.7 : 0.45) * attenuation;
+    gain.gain.value = (kind === 'dmr' ? 0.8 : kind === 'smg' ? 0.7 : 0.72) * attenuation;
     source.connect(gain).connect(this.master);
-    const clipLength = Math.min(this.gunfire.duration, kind === 'dmr' ? 0.3 : 0.18);
-    source.start(this.now(), 0, clipLength);
+    const sampleStart = Math.min(0.5, Math.max(0, this.gunfire.duration - 0.02));
+    const clipLength = Math.min(this.gunfire.duration - sampleStart, kind === 'dmr' ? 0.3 : 0.22);
+    source.start(this.now(), sampleStart, clipLength);
   }
 
   reloadStart(isPlayer = false) {
@@ -106,13 +107,14 @@ export class AudioEngine {
     });
   }
 
-  enemyHurt() {
+  enemyHurt(restart = false) {
     if (!this.enemyHurtSound) {
       this.enemyHurtSound = new Audio('/assets/audio/hurt.mp3');
       this.enemyHurtSound.preload = 'auto';
       this.enemyHurtSound.volume = 0.55;
     }
-    if (!this.enemyHurtSound.paused) return;
+    if (!this.enemyHurtSound.paused && !restart) return;
+    if (restart) this.enemyHurtSound.pause();
     this.enemyHurtSound.currentTime = 0;
     void this.enemyHurtSound.play().catch((error: unknown) => {
       console.warn('Enemy hurt sound could not be played:', error);
@@ -243,7 +245,8 @@ export class AudioEngine {
   death(enemyKilledByPlayer = false) {
     this.init();
     if (enemyKilledByPlayer) {
-      this.enemyHurt();
+      this.enemyHurt(true);
+      this.scream(0.15);
       return;
     }
     this.tone(180, 48, 0.42, 0.2, 'triangle');
@@ -251,9 +254,9 @@ export class AudioEngine {
     this.scream();
   }
 
-  private scream() {
+  private scream(delay = 0) {
     if (!this.ctx || !this.master || !this.enabled) return;
-    const t = this.now() + 0.035;
+    const t = this.now() + 0.035 + delay;
     const duration = 0.68;
     const voice = this.ctx.createOscillator();
     voice.type = 'sawtooth';
@@ -261,7 +264,7 @@ export class AudioEngine {
     voice.frequency.exponentialRampToValueAtTime(390 + Math.random() * 60, t + 0.18);
     voice.frequency.exponentialRampToValueAtTime(190 + Math.random() * 35, t + duration);
 
-    for (const [formant, level] of [[720, 0.075], [1180, 0.06], [2350, 0.025]] as const) {
+    for (const [formant, level] of [[720, 0.13], [1180, 0.1], [2350, 0.045]] as const) {
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
       filter.frequency.value = formant;
@@ -276,7 +279,15 @@ export class AudioEngine {
 
     voice.start(t);
     voice.stop(t + duration + 0.02);
-    this.burst({ duration: 0.4, gain: 0.055, filter: 1900, filterEnd: 850, type: 'bandpass', rate: 0.82, delay: 0.04 });
+    this.burst({ duration: 0.4, gain: 0.075, filter: 1900, filterEnd: 850, type: 'bandpass', rate: 0.82, delay: 0.04 + delay });
+  }
+
+  explosion(distance = 0) {
+    this.init();
+    const attenuation = Math.max(0.08, 1 / (1 + distance * 0.09));
+    this.burst({ duration: 0.72, gain: 0.85 * attenuation, filter: 900, filterEnd: 55, rate: 0.58 });
+    this.burst({ duration: 0.16, gain: 0.5 * attenuation, filter: 7600, filterEnd: 900, type: 'highpass', rate: 0.82 });
+    this.tone(88, 28, 0.55, 0.36 * attenuation, 'sine');
   }
 
   footstep(hard: boolean, distance = 0) {
