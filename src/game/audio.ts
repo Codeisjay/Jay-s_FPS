@@ -7,8 +7,11 @@ export class AudioEngine {
   private reloadSound: HTMLAudioElement | null = null;
   private enemyHurtSound: HTMLAudioElement | null = null;
   private gunfire: AudioBuffer | null = null;
+  private explosionBuffer: AudioBuffer | null = null;
   private gunfireLoading = false;
   private gunfireFailed = false;
+  private explosionLoading = false;
+  private explosionFailed = false;
   enabled = true;
 
   init() {
@@ -33,6 +36,7 @@ export class AudioEngine {
     this.init();
     if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
     this.preloadGunfire();
+    this.preloadExplosion();
   }
 
   startMusic() {
@@ -72,6 +76,28 @@ export class AudioEngine {
       })
       .finally(() => {
         this.gunfireLoading = false;
+      });
+  }
+
+  private preloadExplosion() {
+    const context = this.ctx;
+    if (!context || this.explosionBuffer || this.explosionLoading || this.explosionFailed) return;
+    this.explosionLoading = true;
+    void fetch('/assets/audio/explosion.mp3')
+      .then((response) => {
+        if (!response.ok) throw new Error(`Grenade explosion audio request failed with status ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((data) => context.decodeAudioData(data))
+      .then((buffer) => {
+        this.explosionBuffer = buffer;
+      })
+      .catch((error: unknown) => {
+        this.explosionFailed = true;
+        console.warn('Grenade explosion sound could not be loaded:', error);
+      })
+      .finally(() => {
+        this.explosionLoading = false;
       });
   }
 
@@ -284,7 +310,17 @@ export class AudioEngine {
 
   explosion(distance = 0) {
     this.init();
+    this.preloadExplosion();
     const attenuation = Math.max(0.08, 1 / (1 + distance * 0.09));
+    if (this.ctx && this.master && this.explosionBuffer) {
+      const source = this.ctx.createBufferSource();
+      source.buffer = this.explosionBuffer;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.85 * attenuation;
+      source.connect(gain).connect(this.master);
+      source.start(this.now());
+      return;
+    }
     this.burst({ duration: 0.72, gain: 0.85 * attenuation, filter: 900, filterEnd: 55, rate: 0.58 });
     this.burst({ duration: 0.16, gain: 0.5 * attenuation, filter: 7600, filterEnd: 900, type: 'highpass', rate: 0.82 });
     this.tone(88, 28, 0.55, 0.36 * attenuation, 'sine');

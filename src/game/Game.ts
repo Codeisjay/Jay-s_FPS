@@ -809,13 +809,15 @@ export class Game implements AIWorld {
     this.cameraShakeStrength = Math.max(this.cameraShakeStrength, shake);
     this.cameraShakeTime = Math.max(this.cameraShakeTime, 0.42 * shake);
 
-    const radius = 6;
+    const radius = 10;
     for (const target of this.agents) {
       if (!target.alive || target.team === this.player.team) continue;
       const point = new THREE.Vector3(target.pos.x, target.pos.y + target.eyeHeight * 0.65, target.pos.z);
       const distance = origin.distanceTo(point);
-      if (distance >= radius || segmentBlocked(origin, point, this.colliders, false, this.terrain)) continue;
-      target.applyDamage(100 * (1 - distance / radius), this.player, false, this, point, 'FRAG GRENADE');
+      if (distance >= radius) continue;
+      const obstructionFactor = segmentBlocked(origin, point, this.colliders, false, this.terrain) ? 0.8 : 1;
+      const damage = 300 * Math.pow(1 - distance / radius, 0.9) * obstructionFactor;
+      target.applyDamage(damage, this.player, false, this, point, 'FRAG GRENADE');
     }
 
     const mesh = new THREE.Mesh(
@@ -1287,7 +1289,7 @@ export class Game implements AIWorld {
       const effect = this.explosions[i];
       effect.life -= dt;
       const progress = 1 - effect.life / effect.duration;
-      effect.mesh.scale.setScalar(0.4 + progress * 5.6);
+      effect.mesh.scale.setScalar(0.4 + progress * 9.6);
       (effect.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - progress) * 0.62;
       if (effect.life <= 0) {
         this.scene.remove(effect.mesh);
