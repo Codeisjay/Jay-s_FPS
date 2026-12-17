@@ -181,11 +181,25 @@ export default function App() {
               if (!touchMode && gameRef.current?.phase === 'playing') gameRef.current.requestLock();
             }}
           />
-          {hud && mapData && hud.phase === 'playing' && <Hud state={hud} mapData={mapData} mobile={touchMode} />}
+          {hud && mapData && hud.phase === 'playing' && (
+            <Hud
+              state={hud}
+              mapData={mapData}
+              mobile={touchMode}
+              onInventoryToggle={() => gameRef.current?.toggleInventory()}
+              onPurchaseWeapon={(id) => gameRef.current?.purchaseOrEquipWeapon(id)}
+            />
+          )}
           {hud && mapData && hud.phase === 'playing' && board && <Scoreboard state={hud} />}
           {hud && mapData && hud.phase === 'paused' && (
             <>
-              <Hud state={hud} mapData={mapData} mobile={touchMode} />
+              <Hud
+                state={hud}
+                mapData={mapData}
+                mobile={touchMode}
+                onInventoryToggle={() => gameRef.current?.toggleInventory()}
+                onPurchaseWeapon={(id) => gameRef.current?.purchaseOrEquipWeapon(id)}
+              />
               <PauseMenu onResume={resume} onRestart={restart} onQuit={quit} />
             </>
           )}
@@ -198,6 +212,8 @@ export default function App() {
               reserve={hud.reserve}
               weaponName={hud.weaponName}
               grenadesRemaining={hud.grenadesRemaining}
+              grenadePackPrice={hud.grenadePackPrice}
+              credits={hud.credits}
               medkitsRemaining={hud.medkitsRemaining}
               grenadeSelected={hud.grenadeSelected}
               scoreboardOpen={board}

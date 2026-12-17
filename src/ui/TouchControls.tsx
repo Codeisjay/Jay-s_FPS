@@ -68,6 +68,8 @@ export function TouchControls({
   reserve,
   weaponName,
   grenadesRemaining,
+  grenadePackPrice,
+  credits,
   medkitsRemaining,
   grenadeSelected,
   scoreboardOpen,
@@ -83,6 +85,8 @@ export function TouchControls({
   reserve: number;
   weaponName: string;
   grenadesRemaining: number;
+  grenadePackPrice: number;
+  credits: number;
   medkitsRemaining: number;
   grenadeSelected: boolean;
   scoreboardOpen: boolean;
@@ -199,6 +203,15 @@ export function TouchControls({
         </button>
         <button
           type="button"
+          aria-label="Open weapon inventory"
+          onClick={() => game.toggleInventory()}
+          className="flex h-10 min-w-14 touch-manipulation flex-col items-center justify-center border border-white/25 bg-black/60 px-1 text-[8px] font-bold tracking-widest text-white"
+        >
+          <span>ARMORY</span>
+          <span className="font-mono text-[7px] text-amber-200">{credits.toLocaleString()} CR</span>
+        </button>
+        <button
+          type="button"
           aria-label={fullscreen ? 'Fullscreen active' : 'Enter landscape fullscreen'}
           onClick={onFullscreen}
           className={`h-10 w-10 touch-manipulation border text-lg font-bold ${
@@ -263,11 +276,11 @@ export function TouchControls({
       <ActionButton
         game={game}
         action="grenade"
-        label="GREN"
-        detail={`${grenadesRemaining}`}
+        label={grenadesRemaining > 0 ? 'GREN' : 'BUY'}
+        detail={grenadesRemaining > 0 ? `${grenadesRemaining}` : `${grenadePackPrice} CR`}
+        hint={grenadesRemaining > 0 ? 'FRAG' : '3 FRAGS'}
         className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_78px)] right-[100px] h-12 w-12 text-[7px]"
         selected={grenadeSelected}
-        disabled={grenadesRemaining <= 0}
       />
       <ActionButton
         game={game}

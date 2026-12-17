@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Difficulty, HudState, MatchOptions } from '../game/Game';
-import { loadPlayerProgress, xpToNextLevel } from '../game/progression';
+import { GRENADE_PACK_PRICE, loadPlayerProgress, xpToNextLevel } from '../game/progression';
 import { WEAPONS } from '../game/weapons';
 import { TEAM_COLOR } from './Hud';
 
@@ -261,7 +261,8 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
                       ['FIRE', 'Shoot or throw selected grenade'],
                       ['AIM', 'Aim down sights'],
                       ['JUMP', 'Jump'],
-                      ['GREN', 'Select grenade · fire to throw'],
+                      ['GREN', `Buy 3 for ${GRENADE_PACK_PRICE} Credits when empty`],
+                      ['ARMORY', 'Buy / equip weapons'],
                       ['MEDKIT', 'Restore health once per match'],
                       ['AUTO', 'Reloads when magazine is empty'],
                       ['‹ / ›', 'Switch weapon'],
@@ -276,8 +277,9 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
                   ['C', 'Crouch'],
                   ['SHIFT', 'Sprint'],
                   ['E', 'Interact (rearm cache)'],
-                  ['1-6 / Q', 'Switch weapon'],
-                  ['G', 'Select grenade · LMB to throw'],
+                  ['1-9 / Q', 'Switch weapon'],
+                  ['G', `Buy 3 for ${GRENADE_PACK_PRICE} Credits when empty · select / throw`],
+                  ['B', 'Open weapon inventory'],
                   ['H', 'Use one medkit'],
                   ['AUTO', 'Reloads when magazine is empty'],
                   ['TAB', 'Scoreboard'],
@@ -316,18 +318,25 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
                 <span>EXPERIENCE</span>
                 <span>{profile.xp} / {xpToNextLevel(profile.level)} XP</span>
               </div>
+              <div className="mt-2 flex justify-between text-[10px] tracking-widest text-white/50">
+                <span>ACCOUNT CREDITS</span>
+                <span className="font-mono text-amber-200">{profile.credits.toLocaleString()} CR</span>
+              </div>
               <div className="mt-1 h-1.5 bg-white/10">
                 <div className="h-full bg-emerald-300" style={{ width: `${(profile.xp / xpToNextLevel(profile.level)) * 100}%` }} />
               </div>
-              <p className="mt-2 text-[10px] text-white/45">Earn XP from kills and objective captures. Progress saves in this browser.</p>
+              <p className="mt-2 text-[10px] text-white/45">
+                Earn XP and Credits from eliminations and captures. Spend Credits on weapons and grenade packs; account progress saves in this browser.
+              </p>
               <div className="mt-3 space-y-1.5">
                 {[...WEAPONS].sort((a, b) => a.unlockLevel - b.unlockLevel).map((weapon) => {
                   const unlocked = weapon.unlockLevel <= profile.level;
+                  const owned = weapon.purchasePrice === undefined || profile.ownedWeapons.includes(weapon.id);
                   return (
                     <div key={weapon.id} className="flex justify-between gap-2 text-[10px] tracking-widest">
                       <span className={unlocked ? 'text-white/75' : 'text-white/35'}>{weapon.name}</span>
-                      <span className={unlocked ? 'text-emerald-300' : 'text-amber-300/70'}>
-                        {unlocked ? 'UNLOCKED' : `LEVEL ${weapon.unlockLevel}`}
+                      <span className={unlocked && owned ? 'text-emerald-300' : 'text-amber-300/70'}>
+                        {!unlocked ? `LEVEL ${weapon.unlockLevel}` : owned ? 'OWNED' : `${weapon.purchasePrice} CR`}
                       </span>
                     </div>
                   );

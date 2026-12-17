@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { HudState } from '../game/Game';
+import { KILL_CREDIT_REWARD, OBJECTIVE_CREDIT_REWARD } from '../game/progression';
 
 export interface MinimapData {
   walls: { x: number; z: number; w: number; d: number }[];
@@ -147,6 +148,71 @@ function Crosshair({ state }: { state: HudState }) {
   );
 }
 
+function InventoryPanel({
+  state,
+  onPurchase,
+  onClose,
+}: {
+  state: HudState;
+  onPurchase: (id: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="pointer-events-auto absolute inset-0 z-[70] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm"
+      onClick={onClose}
+      onMouseDown={(event) => event.stopPropagation()}
+    >
+      <div
+        className="w-full max-w-2xl border border-amber-300/30 bg-[#0a1018]/95 p-4 shadow-2xl sm:p-6"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+          <div>
+            <h2 className="text-sm font-black tracking-[0.3em] text-amber-200">FIELD ARMORY</h2>
+            <p className="mt-1 text-[10px] tracking-widest text-white/50">WEAPONS UNLOCK BY LEVEL · PURCHASES ARE SAVED TO YOUR ACCOUNT</p>
+          </div>
+          <div className="text-right">
+            <div className="font-mono text-lg font-bold text-emerald-300">{state.credits.toLocaleString()} CR</div>
+            <button type="button" onClick={onClose} className="mt-1 text-[10px] font-bold tracking-widest text-white/60 hover:text-white">
+              CLOSE
+            </button>
+          </div>
+        </div>
+        <div className="mt-4 grid max-h-[60vh] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+          {state.shopWeapons.map((weapon) => {
+            const unlocked = weapon.unlockLevel <= state.playerLevel;
+            const label = weapon.owned ? 'EQUIP' : !unlocked ? `LEVEL ${weapon.unlockLevel}` : weapon.price ? `BUY · ${weapon.price} CR` : 'EQUIP';
+            return (
+              <div key={weapon.id} className="flex items-center justify-between gap-2 border border-white/10 bg-white/[0.03] p-3">
+                <div className="min-w-0">
+                  <div className="truncate text-[11px] font-bold tracking-widest text-white/90">{weapon.name}</div>
+                  <div className="mt-1 text-[9px] tracking-widest text-white/45">
+                    {weapon.owned ? 'IN INVENTORY' : unlocked ? `UNLOCKED · ${weapon.price} CR` : `LEVEL ${weapon.unlockLevel} REQUIRED`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!unlocked}
+                  aria-label={`${label} ${weapon.name}`}
+                  onClick={() => onPurchase(weapon.id)}
+                  className="shrink-0 border border-amber-300/40 bg-amber-300/10 px-2 py-2 text-[9px] font-bold tracking-widest text-amber-100 enabled:hover:bg-amber-300/20 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {label}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-[9px] leading-relaxed text-white/45">
+          Earn {KILL_CREDIT_REWARD} Credits per elimination and {OBJECTIVE_CREDIT_REWARD} per objective capture. Use G or the mobile grenade button to buy a 3-grenade pack for {state.grenadePackPrice} Credits.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function Compass({ yaw }: { yaw: number }) {
   const deg = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
   const marks: string[] = [];
@@ -169,7 +235,19 @@ function Compass({ yaw }: { yaw: number }) {
   );
 }
 
-export function Hud({ state, mapData, mobile = false }: { state: HudState; mapData: MinimapData; mobile?: boolean }) {
+export function Hud({
+  state,
+  mapData,
+  mobile = false,
+  onInventoryToggle,
+  onPurchaseWeapon,
+}: {
+  state: HudState;
+  mapData: MinimapData;
+  mobile?: boolean;
+  onInventoryToggle: () => void;
+  onPurchaseWeapon: (id: string) => void;
+}) {
   const hpPct = (state.hp / state.maxHp) * 100;
   const mins = Math.floor(state.timeLeft / 60);
   const secs = Math.floor(state.timeLeft % 60);
@@ -224,6 +302,16 @@ export function Hud({ state, mapData, mobile = false }: { state: HudState; mapDa
         ))}
       </div>
 
+      {!mobile && (
+        <button
+          type="button"
+          onClick={onInventoryToggle}
+          className="pointer-events-auto absolute right-3 top-40 border border-amber-300/30 bg-black/60 px-3 py-2 text-[9px] font-bold tracking-widest text-amber-100 backdrop-blur-sm"
+        >
+          ARMORY · B · {state.credits.toLocaleString()} CR
+        </button>
+      )}
+
       {/* kill feed */}
       <div className="absolute right-2 top-3 flex w-[min(300px,50vw)] flex-col items-end gap-1 sm:right-3">
         {state.killfeed.map((k) => (
@@ -265,12 +353,20 @@ export function Hud({ state, mapData, mobile = false }: { state: HudState; mapDa
           className="absolute left-1/2 top-[calc(50%+52px)] flex -translate-x-1/2 items-center gap-2 border border-amber-300/30 bg-black/65 px-3 py-1.5 shadow-[0_0_24px_rgba(255,200,90,0.2)] backdrop-blur-sm"
           style={{ opacity: Math.min(1, state.killReward.remaining / 0.45) }}
         >
-          <span className="font-mono text-lg font-black text-amber-300">+{state.killReward.points}</span>
+          <span className="font-mono text-lg font-black text-amber-300">+{state.killReward.points} CR</span>
           <span className={state.killReward.headshot ? 'text-[10px] font-bold tracking-[0.2em] text-red-300' : 'text-[10px] font-bold tracking-[0.2em] text-white/70'}>
             {state.killReward.headshot ? 'HEADSHOT' : 'ELIMINATION'}
           </span>
         </div>
       )}
+
+      {state.purchaseNotice && (
+        <div className="absolute left-1/2 top-[min(25vh,180px)] -translate-x-1/2 border border-amber-300/30 bg-black/80 px-3 py-2 text-center text-[10px] font-bold tracking-widest text-amber-100 shadow-lg">
+          {state.purchaseNotice}
+        </div>
+      )}
+
+      {state.inventoryOpen && <InventoryPanel state={state} onPurchase={onPurchaseWeapon} onClose={onInventoryToggle} />}
 
       {/* capture prompt */}
       {state.nearObjective && (
@@ -359,8 +455,10 @@ export function Hud({ state, mapData, mobile = false }: { state: HudState; mapDa
           ))}
           </div>
           <div className="mt-2 flex justify-end gap-3 text-[9px] font-semibold tracking-widest">
-            <span className={state.grenadeSelected ? 'text-amber-200' : 'text-white/45'}>
-              G · FRAG {state.grenadesRemaining}
+            <span className={state.grenadeSelected || state.grenadesRemaining === 0 ? 'text-amber-200' : 'text-white/45'}>
+              {state.grenadesRemaining > 0
+                ? `G · FRAG ${state.grenadesRemaining}`
+                : `G · BUY 3 (${state.grenadePackPrice} CR)`}
             </span>
             <span className="text-white/45">H · MEDKIT {state.medkitsRemaining}</span>
           </div>

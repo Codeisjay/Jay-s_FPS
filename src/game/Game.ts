@@ -21,14 +21,18 @@ import { PlayerViewModel } from './viewmodel';
 import { headHeight } from './character';
 import {
   addPlayerXp,
+  GRENADE_PACK_PRICE,
+  KILL_CREDIT_REWARD,
   KILL_XP,
   loadPlayerProgress,
+  OBJECTIVE_CREDIT_REWARD,
   OBJECTIVE_CAPTURE_XP,
   savePlayerProgress,
   unlockedWeapons,
   xpToNextLevel,
   type PlayerProgress,
 } from './progression';
+import { WEAPONS } from './weapons';
 
 export type Difficulty = 'recruit' | 'operator' | 'veteran';
 export type Phase = 'playing' | 'paused' | 'ended';
@@ -69,8 +73,13 @@ export interface HudState {
   reserve: number;
   weaponName: string;
   grenadesRemaining: number;
+  grenadePackPrice: number;
   medkitsRemaining: number;
   grenadeSelected: boolean;
+  credits: number;
+  inventoryOpen: boolean;
+  purchaseNotice: string | null;
+  shopWeapons: { id: string; name: string; unlockLevel: number; price: number; owned: boolean }[];
   weaponIndex: number;
   weaponCount: number;
   reloading: boolean;
@@ -197,9 +206,14 @@ export class Game implements AIWorld {
   private decals: THREE.Mesh[] = [];
   private grenades: GrenadeProjectile[] = [];
   private explosions: ExplosionEffect[] = [];
-  private grenadesRemaining = 3;
+  private grenadesRemaining = 0;
   private medkitsRemaining = 1;
   private grenadeSelected = false;
+  private inventoryOpen = false;
+  private relockAfterInventory = false;
+  private skipInventoryUnlockPause = false;
+  private purchaseNotice = '';
+  private purchaseNoticeUntil = 0;
   private decalIndex = 0;
   private caches: { pos: THREE.Vector3; team: Team; group: THREE.Group; cooldown: number }[] = [];
   private sens: number;
@@ -250,7 +264,15 @@ export class Game implements AIWorld {
 
     // ---- agents
     const diff = DIFFICULTY[opts.difficulty];
-    this.player = new Agent(opts.team, true, 'RAVEN-1', unlockedWeapons(this.progress.level).map((weapon) => weapon.id), 1);
+    const loadout = unlockedWeapons(this.progress.level).map((weapon) => weapon.id);
+    const ownedWeaponIds = new Set(this.progress.ownedWeapons);
+    const ownedWeapons = WEAPONS.filter((weapon) => ownedWeaponIds.has(weapon.id) && weapon.unlockLevel <= this.progress.level).sort(
+      (a, b) => a.unlockLevel - b.unlockLevel,
+    );
+    for (const weapon of ownedWeapons) {
+      if (!loadout.includes(weapon.id)) loadout.push(weapon.id);
+    }
+    this.player = new Agent(opts.team, true, 'RAVEN-1', loadout, 1);
     this.player.maxHealth = 100;
     this.agents.push(this.player);
     const blueBots = opts.teamSize - (opts.team === 'blue' ? 1 : 0);
@@ -422,7 +444,16 @@ export class Game implements AIWorld {
   }
 
   private onPointerLock = () => {
+    if (document.pointerLockElement) {
+      this.skipInventoryUnlockPause = false;
+      return;
+    }
     if (!document.pointerLockElement && this.phase === 'playing') {
+      if (this.skipInventoryUnlockPause) {
+        this.skipInventoryUnlockPause = false;
+        return;
+      }
+      if (this.inventoryOpen) return;
       this.setPhase('paused');
     }
   };
@@ -443,6 +474,7 @@ export class Game implements AIWorld {
     if (e.code.startsWith('Digit')) this.selectWeapon(Number(e.code.slice(5)) - 1);
     if (e.code === 'KeyQ') this.selectWeapon((this.player.slot + 1) % this.player.slots.length);
     if (e.code === 'KeyG' && !e.repeat) this.toggleGrenade();
+    if (e.code === 'KeyB' && !e.repeat) this.toggleInventory();
     if (e.code === 'KeyH' && !e.repeat) this.useMedkit();
     if (e.code === 'KeyE') this.tryInteract();
     if (e.code === 'Space') e.preventDefault();
@@ -462,7 +494,7 @@ export class Game implements AIWorld {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || e.target !== this.renderer.domElement) return;
     if (e.button === 0) {
       this.mouseDown[0] = true;
       this.justPressed[0] = true;
@@ -597,7 +629,94 @@ export class Game implements AIWorld {
   }
 
   private toggleGrenade() {
-    if (this.grenadesRemaining > 0) this.grenadeSelected = !this.grenadeSelected;
+    if (this.grenadesRemaining > 0) {
+      this.grenadeSelected = !this.grenadeSelected;
+      return;
+    }
+    this.buyGrenadePack();
+  }
+
+  private buyGrenadePack() {
+    if (!this.player.alive) {
+      this.setPurchaseNotice('Respawn before buying a grenade pack.');
+      return;
+    }
+    if (this.progress.credits < GRENADE_PACK_PRICE) {
+      this.setPurchaseNotice(`Need ${GRENADE_PACK_PRICE} Credits for a grenade pack.`);
+      return;
+    }
+    this.progress = { ...this.progress, credits: this.progress.credits - GRENADE_PACK_PRICE };
+    savePlayerProgress(this.progress);
+    this.grenadesRemaining = 3;
+    this.grenadeSelected = true;
+    this.setPurchaseNotice(`Bought 3 grenades · −${GRENADE_PACK_PRICE} Credits`);
+  }
+
+  toggleInventory() {
+    if (this.phase !== 'playing') return;
+    if (this.inventoryOpen) {
+      this.closeInventory();
+      return;
+    }
+    this.inventoryOpen = true;
+    if (document.pointerLockElement) {
+      this.relockAfterInventory = true;
+      this.skipInventoryUnlockPause = true;
+      document.exitPointerLock();
+    }
+    this.pushState();
+  }
+
+  private closeInventory() {
+    this.inventoryOpen = false;
+    if (this.relockAfterInventory) {
+      this.relockAfterInventory = false;
+      this.requestLock();
+    }
+    this.pushState();
+  }
+
+  purchaseOrEquipWeapon(id: string) {
+    const weapon = WEAPONS.find((item) => item.id === id);
+    if (!weapon) return;
+    if (weapon.unlockLevel > this.progress.level) {
+      this.setPurchaseNotice(`Unlocks at Level ${weapon.unlockLevel}.`);
+      return;
+    }
+
+    const ownedSlot = this.player.slots.findIndex((slot) => slot.spec.id === id);
+    if (ownedSlot >= 0) {
+      this.selectWeapon(ownedSlot);
+      this.closeInventory();
+      return;
+    }
+
+    const price = weapon.purchasePrice ?? 0;
+    if (price <= 0) {
+      this.setPurchaseNotice('This weapon is not available to purchase.');
+      return;
+    }
+    if (this.progress.credits < price) {
+      this.setPurchaseNotice(`Need ${price} Credits for ${weapon.name}.`);
+      return;
+    }
+
+    this.progress = {
+      ...this.progress,
+      credits: this.progress.credits - price,
+      ownedWeapons: [...new Set([...this.progress.ownedWeapons, id])],
+    };
+    savePlayerProgress(this.progress);
+    this.player.unlockWeapon(id);
+    this.selectWeapon(this.player.slots.length - 1);
+    this.setPurchaseNotice(`Purchased ${weapon.name} · −${price} Credits`);
+    this.closeInventory();
+  }
+
+  private setPurchaseNotice(message: string) {
+    this.purchaseNotice = message;
+    this.purchaseNoticeUntil = this.time + 3;
+    this.pushState();
   }
 
   private useMedkit() {
@@ -855,6 +974,12 @@ export class Game implements AIWorld {
     }
   }
 
+  private awardCredits(amount: number) {
+    if (amount <= 0) return;
+    this.progress = { ...this.progress, credits: this.progress.credits + amount };
+    savePlayerProgress(this.progress);
+  }
+
   /* ------------------------------------------------------------ combat */
   tryFire(shooter: Agent, wantFire: boolean) {
     if (!shooter.alive || !wantFire) return;
@@ -989,7 +1114,10 @@ export class Game implements AIWorld {
       attacker.kills++;
       attacker.streak++;
       attacker.score += KILL_SCORE;
-      if (attacker.isPlayer) this.awardProgress(KILL_XP);
+      if (attacker.isPlayer) {
+        this.awardProgress(KILL_XP);
+        this.awardCredits(KILL_CREDIT_REWARD);
+      }
       const killId = this.feedId++;
       this.killfeed.push({
         id: killId,
@@ -1037,7 +1165,10 @@ export class Game implements AIWorld {
           for (const a of this.agents) {
             if (a.team === presence && Math.hypot(a.pos.x - o.position.x, a.pos.z - o.position.z) < o.radius + 6) {
               a.score += 150;
-              if (a.isPlayer) this.awardProgress(OBJECTIVE_CAPTURE_XP);
+              if (a.isPlayer) {
+                this.awardProgress(OBJECTIVE_CAPTURE_XP);
+                this.awardCredits(OBJECTIVE_CREDIT_REWARD);
+              }
             }
           }
         }
@@ -1129,9 +1260,14 @@ export class Game implements AIWorld {
 
   restart(capturePointer = true) {
     this.clearGrenadeEffects();
-    this.grenadesRemaining = 3;
+    this.grenadesRemaining = 0;
     this.medkitsRemaining = 1;
     this.grenadeSelected = false;
+    this.inventoryOpen = false;
+    this.relockAfterInventory = false;
+    this.skipInventoryUnlockPause = false;
+    this.purchaseNotice = '';
+    this.purchaseNoticeUntil = 0;
     this.cameraShakeTime = 0;
     this.cameraShakeStrength = 0;
     this.time = 0;
@@ -1340,8 +1476,19 @@ export class Game implements AIWorld {
       reserve: slot.reserve,
       weaponName: slot.spec.name,
       grenadesRemaining: this.grenadesRemaining,
+      grenadePackPrice: GRENADE_PACK_PRICE,
       medkitsRemaining: this.medkitsRemaining,
       grenadeSelected: this.grenadeSelected,
+      credits: this.progress.credits,
+      inventoryOpen: this.inventoryOpen,
+      purchaseNotice: this.purchaseNotice && this.time < this.purchaseNoticeUntil ? this.purchaseNotice : null,
+      shopWeapons: WEAPONS.map((weapon) => ({
+        id: weapon.id,
+        name: weapon.name,
+        unlockLevel: weapon.unlockLevel,
+        price: weapon.purchasePrice ?? 0,
+        owned: p.slots.some((ownedSlot) => ownedSlot.spec.id === weapon.id),
+      })),
       weaponIndex: p.slot,
       weaponCount: p.slots.length,
       reloading: p.reloading,
