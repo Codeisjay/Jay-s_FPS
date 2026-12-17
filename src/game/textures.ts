@@ -37,7 +37,7 @@ function canvas(size = 512): [HTMLCanvasElement, CanvasRenderingContext2D] {
   return [c, c.getContext('2d') as CanvasRenderingContext2D];
 }
 
-function finish(c: HTMLCanvasElement, repeat: number, aniso = 4): THREE.Texture {
+function finish(c: HTMLCanvasElement, repeat: number, aniso = 8): THREE.Texture {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
@@ -193,7 +193,7 @@ function brickTexture(): THREE.Texture {
   }
   noiseOverlay(ctx, size, 800, 0.13);
   grain(ctx, size, 1800, 0.14);
-  return finish(c, 1, 4);
+  return finish(c, 1, 8);
 }
 
 function plasterTexture(): THREE.Texture {
@@ -227,7 +227,7 @@ function plasterTexture(): THREE.Texture {
     ctx.stroke();
   }
   grain(ctx, size, 2200, 0.12);
-  return finish(c, 1, 4);
+  return finish(c, 1, 8);
 }
 
 export type TexKind =
@@ -321,7 +321,7 @@ export function fabricTexture(color: string): THREE.Texture {
     ctx.fillRect(x, 0, 1, size);
   }
   noiseOverlay(ctx, size, 320, 0.14);
-  const t = finish(c, 1, 2);
+  const t = finish(c, 1, 4);
   cache.set(key, t);
   return t;
 }

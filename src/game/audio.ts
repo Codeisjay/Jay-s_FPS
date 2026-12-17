@@ -3,6 +3,12 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
+  private music: HTMLAudioElement | null = null;
+  private reloadSound: HTMLAudioElement | null = null;
+  private enemyHurtSound: HTMLAudioElement | null = null;
+  private gunfire: AudioBuffer | null = null;
+  private gunfireLoading = false;
+  private gunfireFailed = false;
   enabled = true;
 
   init() {
@@ -26,6 +32,91 @@ export class AudioEngine {
   resume() {
     this.init();
     if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+    this.preloadGunfire();
+  }
+
+  startMusic() {
+    if (!this.music) {
+      this.music = new Audio('/assets/audio/bgm.mp3');
+      this.music.loop = true;
+      this.music.preload = 'auto';
+      this.music.volume = 0.1;
+    }
+    if (this.music.paused) {
+      void this.music.play().catch((error: unknown) => {
+        console.warn('Background music could not be played:', error);
+      });
+    }
+  }
+
+  pauseMusic() {
+    this.music?.pause();
+  }
+
+  private preloadGunfire() {
+    const context = this.ctx;
+    if (!context || this.gunfire || this.gunfireLoading || this.gunfireFailed) return;
+    this.gunfireLoading = true;
+    void fetch('/assets/audio/fire.mp3')
+      .then((response) => {
+        if (!response.ok) throw new Error(`Gunfire audio request failed with status ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((data) => context.decodeAudioData(data))
+      .then((buffer) => {
+        this.gunfire = buffer;
+      })
+      .catch((error: unknown) => {
+        this.gunfireFailed = true;
+        console.warn('Gunfire sound could not be loaded:', error);
+      })
+      .finally(() => {
+        this.gunfireLoading = false;
+      });
+  }
+
+  private playGunfire(kind: 'rifle' | 'dmr' | 'smg', distance: number) {
+    if (!this.ctx || !this.master || !this.gunfire) return;
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.gunfire;
+    source.playbackRate.value = kind === 'dmr' ? 0.9 : kind === 'smg' ? 1.08 : 1;
+    const gain = this.ctx.createGain();
+    const attenuation = Math.max(0.06, 1 / (1 + distance * 0.045));
+    gain.gain.value = (kind === 'dmr' ? 0.7 : 0.45) * attenuation;
+    source.connect(gain).connect(this.master);
+    const clipLength = Math.min(this.gunfire.duration, kind === 'dmr' ? 0.3 : 0.18);
+    source.start(this.now(), 0, clipLength);
+  }
+
+  reloadStart(isPlayer = false) {
+    this.init();
+    if (!isPlayer) {
+      this.burst({ duration: 0.08, gain: 0.3, filter: 1800, filterEnd: 600, type: 'bandpass', rate: 1.6 });
+      return;
+    }
+
+    if (!this.reloadSound) {
+      this.reloadSound = new Audio('/assets/audio/reload.mp3');
+      this.reloadSound.preload = 'auto';
+      this.reloadSound.volume = 0.55;
+    }
+    this.reloadSound.currentTime = 0;
+    void this.reloadSound.play().catch((error: unknown) => {
+      console.warn('Reload sound could not be played:', error);
+    });
+  }
+
+  enemyHurt() {
+    if (!this.enemyHurtSound) {
+      this.enemyHurtSound = new Audio('/assets/audio/hurt.mp3');
+      this.enemyHurtSound.preload = 'auto';
+      this.enemyHurtSound.volume = 0.55;
+    }
+    if (!this.enemyHurtSound.paused) return;
+    this.enemyHurtSound.currentTime = 0;
+    void this.enemyHurtSound.play().catch((error: unknown) => {
+      console.warn('Enemy hurt sound could not be played:', error);
+    });
   }
 
   setVolume(v: number) {
@@ -81,6 +172,11 @@ export class AudioEngine {
 
   shot(kind: 'rifle' | 'dmr' | 'smg', distance = 0) {
     this.init();
+    this.preloadGunfire();
+    if (this.gunfire) {
+      this.playGunfire(kind, distance);
+      return;
+    }
     const att = Math.max(0.06, 1 / (1 + distance * 0.045));
     const variation = 0.92 + Math.random() * 0.16;
     const heavy = kind === 'dmr';
@@ -118,11 +214,6 @@ export class AudioEngine {
     this.burst({ duration: 0.05, gain: 0.25, filter: 2600, filterEnd: 1200, type: 'highpass', rate: 2 });
   }
 
-  reloadStart() {
-    this.init();
-    this.burst({ duration: 0.08, gain: 0.3, filter: 1800, filterEnd: 600, type: 'bandpass', rate: 1.6 });
-  }
-
   reloadEnd() {
     this.init();
     this.burst({ duration: 0.09, gain: 0.34, filter: 2200, filterEnd: 700, type: 'bandpass', rate: 1.3, delay: 0.02 });
@@ -149,8 +240,12 @@ export class AudioEngine {
     this.burst({ duration: 0.22, gain: 0.34, filter: 900, filterEnd: 180, rate: 0.8 });
   }
 
-  death() {
+  death(enemyKilledByPlayer = false) {
     this.init();
+    if (enemyKilledByPlayer) {
+      this.enemyHurt();
+      return;
+    }
     this.tone(180, 48, 0.42, 0.2, 'triangle');
     this.burst({ duration: 0.28, gain: 0.23, filter: 900, filterEnd: 110, rate: 0.72 });
     this.scream();

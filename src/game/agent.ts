@@ -198,7 +198,7 @@ export class Agent {
     const s = this.slotState;
     if (this.reloading || s.ammo >= s.spec.mag || s.reserve <= 0) return false;
     this.reloadTimer = 0;
-    audio.reloadStart();
+    audio.reloadStart(this.isPlayer);
     return true;
   }
 
@@ -556,7 +556,7 @@ export class Agent {
       this.respawnTimer = RESPAWN_TIME;
       this.deathAnim = 0;
       this.target = null;
-      audio.death();
+      audio.death(!this.isPlayer && attacker.isPlayer && attacker.team !== this.team);
     }
   }
 

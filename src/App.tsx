@@ -5,6 +5,13 @@ import { EndScreen, MainMenu, PauseMenu } from './ui/Screens';
 import { TouchControls } from './ui/TouchControls';
 import { audio } from './game/audio';
 
+function detectTouchMode() {
+  const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+  const finePointer = window.matchMedia('(any-pointer: fine)').matches;
+  const compactTouchOnly = window.innerWidth < 768 && navigator.maxTouchPoints > 0 && !finePointer;
+  return (coarsePointer && !finePointer) || compactTouchOnly;
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
@@ -22,11 +29,7 @@ export default function App() {
 
   useEffect(() => {
     const updateDisplayMode = () => {
-      setTouchMode(
-        window.innerWidth < 768 ||
-          navigator.maxTouchPoints > 0 ||
-          window.matchMedia('(pointer: coarse)').matches,
-      );
+      setTouchMode(detectTouchMode());
       setFullscreen(!!document.fullscreenElement);
       setLandscape(window.innerWidth >= window.innerHeight);
     };
@@ -72,6 +75,7 @@ export default function App() {
   const startGame = (opts: MatchOptions) => {
     if (touchMode) void requestLandscapeFullscreen();
     audio.resume();
+    audio.startMusic();
     optsRef.current = opts;
     setHud(null);
     setMapData(null);
@@ -80,6 +84,7 @@ export default function App() {
   };
 
   const quit = () => {
+    audio.pauseMusic();
     gameRef.current?.dispose();
     gameRef.current = null;
     setScreen('menu');
@@ -105,7 +110,7 @@ export default function App() {
     }
     gameRef.current = game;
     const lockTimer = window.setTimeout(() => {
-      if (window.innerWidth >= 768 && navigator.maxTouchPoints === 0 && !window.matchMedia('(pointer: coarse)').matches) {
+      if (window.innerWidth >= 768 && !detectTouchMode()) {
         game.requestLock();
       }
     }, 60);

@@ -65,7 +65,7 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
   const [difficulty, setDifficulty] = useState<Difficulty>('operator');
   const [teamSize, setTeamSize] = useState(5);
   const [minutes, setMinutes] = useState(6);
-  const [sens, setSens] = useState(1);
+  const [sens, setSens] = useState(1.95);
 
   const start = () =>
     onStart({

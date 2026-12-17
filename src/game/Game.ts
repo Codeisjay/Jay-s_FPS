@@ -147,6 +147,8 @@ export class Game implements AIWorld {
   private stateTimer = 0;
   private fpsAccum = 0;
   private fpsCount = 0;
+  private renderScale = 1;
+  private renderQualityTimer = 0;
   private tracers: Tracer[] = [];
   private puffs: Puff[] = [];
   private decals: THREE.Mesh[] = [];
@@ -170,8 +172,7 @@ export class Game implements AIWorld {
     this.scoreLimit = opts.scoreLimit;
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.applyRenderResolution();
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -344,8 +345,29 @@ export class Game implements AIWorld {
   private onResize = () => {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.applyRenderResolution();
   };
+
+  private applyRenderResolution() {
+    const deviceRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(deviceRatio * this.renderScale);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  private adaptRenderResolution(dt: number) {
+    this.renderQualityTimer += dt;
+    if (this.renderQualityTimer < 1.5) return;
+    this.renderQualityTimer = 0;
+
+    let nextScale = this.renderScale;
+    if (this.fps < 50) nextScale = Math.max(0.7, this.renderScale - 0.1);
+    else if (this.fps > 58) nextScale = Math.min(1, this.renderScale + 0.05);
+
+    if (nextScale !== this.renderScale) {
+      this.renderScale = nextScale;
+      this.applyRenderResolution();
+    }
+  }
 
   private onPointerLock = () => {
     if (!document.pointerLockElement && this.phase === 'playing') {
@@ -533,6 +555,7 @@ export class Game implements AIWorld {
       this.fpsAccum = 0;
       this.fpsCount = 0;
     }
+    this.adaptRenderResolution(dt);
 
     if (this.phase === 'playing') {
       this.update(dt);
@@ -770,6 +793,8 @@ export class Game implements AIWorld {
       const dz = attacker.pos.z - target.pos.z;
       this.damageDir = Math.atan2(dx, dz) - target.yaw;
       this.camKick += 0.06;
+    } else if (attacker.isPlayer && target.team !== attacker.team && target.health > 0) {
+      audio.enemyHurt();
     }
     if (target.health <= 0) {
       target.streak = 0;
@@ -869,6 +894,7 @@ export class Game implements AIWorld {
   private endMatch() {
     if (this.phase === 'ended') return;
     this.phase = 'ended';
+    audio.pauseMusic();
     const b = Math.round(this.scoreBlue);
     const r = Math.round(this.scoreRed);
     this.winner = b === r ? 'draw' : b > r ? 'blue' : 'red';
@@ -882,6 +908,7 @@ export class Game implements AIWorld {
   setPhase(p: Phase, capturePointer = true) {
     this.phase = p;
     if (p === 'paused') {
+      audio.pauseMusic();
       this.keys.clear();
       this.mouseDown[0] = false;
       this.mouseDown[2] = false;
@@ -890,6 +917,7 @@ export class Game implements AIWorld {
       this.touchMoveY = 0;
       if (document.pointerLockElement) document.exitPointerLock();
     }
+    if (p === 'playing') audio.startMusic();
     if (p === 'playing' && capturePointer) this.requestLock();
     this.pushState();
   }
@@ -922,6 +950,7 @@ export class Game implements AIWorld {
       this.respawn(a, true);
     }
     this.phase = 'playing';
+    audio.startMusic();
     if (capturePointer) this.requestLock();
     this.pushState();
   }
