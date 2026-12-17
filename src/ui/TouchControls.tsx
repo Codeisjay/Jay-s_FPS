@@ -121,12 +121,13 @@ export function TouchControls({
   return (
     <div className="pointer-events-none absolute inset-0 z-30 select-none">
       <div
-        aria-label="Drag to look around"
+        aria-label="Swipe anywhere outside the controls to look around"
         onPointerDown={startLook}
         onPointerMove={moveLook}
         onPointerUp={stopLook}
         onPointerCancel={stopLook}
-        className="pointer-events-auto absolute bottom-[calc(env(safe-area-inset-bottom,0px)_+_190px)] left-[32%] right-0 top-[22%] touch-none"
+        onLostPointerCapture={stopLook}
+        className="pointer-events-auto absolute inset-0 touch-none"
       />
 
       {!landscape && (
