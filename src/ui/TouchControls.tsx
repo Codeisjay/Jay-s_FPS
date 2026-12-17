@@ -21,8 +21,8 @@ function ActionButton({
   const release = () => game.setTouchAction(action, false);
   const press = (event: ReactPointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
     game.setTouchAction(action, true);
+    event.currentTarget.setPointerCapture(event.pointerId);
   };
 
   return (
@@ -80,6 +80,8 @@ export function TouchControls({
   const stickPointer = useRef<number | null>(null);
   const lookPointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const [stick, setStick] = useState({ x: 0, y: 0 });
+  const [autoTarget, setAutoTarget] = useState(game.touchAutoTarget);
+  const [autoFire, setAutoFire] = useState(game.touchAutoFire);
 
   const moveStick = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (stickPointer.current !== event.pointerId || !stickRef.current) return;
@@ -136,6 +138,39 @@ export function TouchControls({
           <div className="mt-1 text-[9px] tracking-widest text-white/60">LANDSCAPE FOR BEST PLAY</div>
         </div>
       )}
+
+      <div className="pointer-events-auto absolute left-1/2 top-[calc(env(safe-area-inset-top,0px)_+_132px)] flex -translate-x-1/2 gap-1">
+        <button
+          type="button"
+          aria-label="Toggle automatic target assist"
+          aria-pressed={autoTarget}
+          onClick={() => {
+            const enabled = !autoTarget;
+            setAutoTarget(enabled);
+            game.setTouchAssist(enabled, autoFire);
+          }}
+          className={`h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
+            autoTarget ? 'border-emerald-300/70 bg-emerald-300/20 text-emerald-100' : 'border-white/25 bg-black/60 text-white/75'
+          }`}
+        >
+          TARGET {autoTarget ? 'ON' : 'OFF'}
+        </button>
+        <button
+          type="button"
+          aria-label="Toggle automatic fire"
+          aria-pressed={autoFire}
+          onClick={() => {
+            const enabled = !autoFire;
+            setAutoFire(enabled);
+            game.setTouchAssist(autoTarget, enabled);
+          }}
+          className={`h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
+            autoFire ? 'border-red-300/70 bg-red-300/20 text-red-100' : 'border-white/25 bg-black/60 text-white/75'
+          }`}
+        >
+          AUTO FIRE {autoFire ? 'ON' : 'OFF'}
+        </button>
+      </div>
 
       <div className="pointer-events-auto absolute right-3 top-[calc(env(safe-area-inset-top,0px)_+_12px)] flex gap-1.5">
         <button
@@ -194,7 +229,7 @@ export function TouchControls({
         label="FIRE"
         detail={`${ammo}/${reserve}`}
         hint={weaponName}
-        className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_18px)] right-3 h-[76px] w-[76px] text-xs"
+        className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_18px)] right-3 h-[84px] w-[84px] text-xs"
         prominent
       />
       <ActionButton
@@ -207,26 +242,26 @@ export function TouchControls({
         game={game}
         action="jump"
         label="JUMP"
-        className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_20px)] right-[92px] h-12 w-12 text-[8px]"
+        className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_20px)] right-[100px] h-12 w-12 text-[8px]"
       />
       <ActionButton
         game={game}
         action="crouch"
         label="CROUCH"
-        className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_78px)] right-[92px] h-12 w-12 text-[7px]"
+        className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_78px)] right-[100px] h-12 w-12 text-[7px]"
       />
       <ActionButton
         game={game}
         action="reload"
         label="RELOAD"
-        className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_136px)] right-[92px] h-12 w-12 text-[7px]"
+        className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_136px)] right-[100px] h-12 w-12 text-[7px]"
       />
       {canInteract && (
         <ActionButton
           game={game}
           action="interact"
           label="USE"
-          className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_194px)] right-[92px] h-12 w-12 text-[8px]"
+          className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_194px)] right-[100px] h-12 w-12 text-[8px]"
         />
       )}
       <ActionButton

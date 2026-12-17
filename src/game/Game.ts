@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { Agent, type AIWorld, type Team } from './agent';
 import { buildMap, baseLights, setObjectiveVisual, type GameMap, type ObjectiveSite } from './maps';
 import { buildNav, type NavGraph } from './nav';
-import { rayBoxT, raySphereT, clamp, randRange, lerp, type Box } from './geom';
+import { rayBoxT, raySphereT, segmentBlocked, clamp, randRange, lerp, type Box } from './geom';
 import { audio } from './audio';
 import { glowTexture } from './textures';
 import { PlayerViewModel } from './viewmodel';
+import { headHeight } from './character';
 
 export type Difficulty = 'recruit' | 'operator' | 'veteran';
 export type Phase = 'playing' | 'paused' | 'ended';
@@ -135,6 +136,11 @@ export class Game implements AIWorld {
   private justPressed = [false, false];
   private touchMoveX = 0;
   private touchMoveY = 0;
+  touchAutoTarget = false;
+  touchAutoFire = false;
+  private touchTarget: Agent | null = null;
+  private touchAimOrigin = new THREE.Vector3();
+  private touchAimPoint = new THREE.Vector3();
   private onStateCb: (s: HudState) => void;
   private raf = 0;
   private lastTime = 0;
@@ -414,6 +420,71 @@ export class Game implements AIWorld {
     this.player.pitch = clamp(this.player.pitch - deltaY * sensitivity, -1.35, 1.35);
   }
 
+  setTouchAssist(autoTarget: boolean, autoFire: boolean) {
+    this.touchAutoTarget = autoTarget;
+    this.touchAutoFire = autoFire;
+    if (!autoTarget && !autoFire) this.touchTarget = null;
+  }
+
+  private updateTouchAim(dt: number) {
+    const p = this.player;
+    if (!p.alive || (!this.touchAutoTarget && !this.touchAutoFire)) {
+      this.touchTarget = null;
+      return false;
+    }
+
+    this.touchAimOrigin.set(p.pos.x, p.pos.y + p.eyeHeight, p.pos.z);
+    const range = p.slotState.spec.range;
+    const maxYaw = this.touchAutoTarget ? 0.55 : 0.045;
+    const maxPitch = this.touchAutoTarget ? 0.45 : 0.045;
+    let best: Agent | null = null;
+    let bestYaw = 0;
+    let bestPitch = 0;
+    let bestScore = Infinity;
+
+    for (const agent of this.agents) {
+      if (!agent.alive || agent.team === p.team) continue;
+
+      const dx = agent.pos.x - p.pos.x;
+      const dz = agent.pos.z - p.pos.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > range) continue;
+
+      const aimY = agent.pos.y + headHeight(agent.crouch) - 0.22;
+      this.touchAimPoint.set(agent.pos.x, aimY, agent.pos.z);
+      if (segmentBlocked(this.touchAimOrigin, this.touchAimPoint, this.colliders, false)) continue;
+
+      const desiredYaw = Math.atan2(dx, dz);
+      const desiredPitch = Math.atan2(aimY - this.touchAimOrigin.y, distance);
+      const yawError = Math.atan2(Math.sin(desiredYaw - p.yaw), Math.cos(desiredYaw - p.yaw));
+      const pitchError = desiredPitch - p.pitch;
+      if (Math.abs(yawError) > maxYaw || Math.abs(pitchError) > maxPitch) continue;
+
+      const score =
+        (Math.abs(yawError) + Math.abs(pitchError) * 0.75 + distance * 0.0005) *
+        (agent === this.touchTarget ? 0.75 : 1);
+      if (score < bestScore) {
+        best = agent;
+        bestYaw = desiredYaw;
+        bestPitch = desiredPitch;
+        bestScore = score;
+      }
+    }
+
+    this.touchTarget = best;
+    if (!best) return false;
+
+    if (this.touchAutoTarget) {
+      const turnSpeed = 12 * dt;
+      const yawError = Math.atan2(Math.sin(bestYaw - p.yaw), Math.cos(bestYaw - p.yaw));
+      p.yaw += clamp(yawError, -turnSpeed, turnSpeed);
+      p.pitch += clamp(bestPitch - p.pitch, -turnSpeed, turnSpeed);
+    }
+
+    const yawError = Math.atan2(Math.sin(bestYaw - p.yaw), Math.cos(bestYaw - p.yaw));
+    return this.touchAutoFire && Math.abs(yawError) <= 0.035 && Math.abs(bestPitch - p.pitch) <= 0.035;
+  }
+
   setTouchAction(action: TouchAction, pressed: boolean) {
     if (this.phase !== 'playing') return;
     switch (action) {
@@ -502,12 +573,17 @@ export class Game implements AIWorld {
       if (!a.input.fire) a.fireLatch = false;
     }
 
+    const autoFireReady = this.updateTouchAim(dt);
+    input.fire = (this.mouseDown[0] || this.justPressed[0] || autoFireReady) && p.alive;
+
     // aim the camera first so shots leave exactly where the crosshair sits
     this.updateCamera(dt);
 
     // player fire
     if (p.alive && input.fire) {
-      this.tryFire(p, p.slotState.spec.auto || this.justPressed[0]);
+      const autoFire = this.touchAutoFire && autoFireReady;
+      if (autoFire && !p.slotState.spec.auto && p.fireCooldown <= 0) p.fireLatch = false;
+      this.tryFire(p, p.slotState.spec.auto || this.justPressed[0] || autoFire);
     }
     this.justPressed[0] = false;
 
