@@ -327,10 +327,16 @@ export function Hud({ state, mapData, mobile = false }: { state: HudState; mapDa
       {/* weapon */}
       {!mobile && (
         <div className="absolute bottom-4 right-4 text-right">
-          <div className="text-[10px] font-semibold tracking-[0.3em] text-white/55">{state.weaponName}</div>
+          <div className="text-[10px] font-semibold tracking-[0.3em] text-white/55">
+            {state.grenadeSelected ? 'FRAG GRENADE' : state.weaponName}
+          </div>
           <div className="mt-0.5 flex items-end justify-end gap-2">
-          <span className="font-mono text-4xl font-bold leading-none tabular-nums">{state.ammo}</span>
-          <span className="pb-1 font-mono text-lg leading-none text-white/45">/ {state.reserve}</span>
+          <span className="font-mono text-4xl font-bold leading-none tabular-nums">
+            {state.grenadeSelected ? state.grenadesRemaining : state.ammo}
+          </span>
+          <span className="pb-1 font-mono text-lg leading-none text-white/45">
+            / {state.grenadeSelected ? 3 : state.reserve}
+          </span>
           </div>
           {state.reloading && (
           <div className="mt-1 ml-auto h-1 w-40 bg-white/15">
@@ -351,6 +357,12 @@ export function Hud({ state, mapData, mobile = false }: { state: HudState; mapDa
               {i + 1}
             </div>
           ))}
+          </div>
+          <div className="mt-2 flex justify-end gap-3 text-[9px] font-semibold tracking-widest">
+            <span className={state.grenadeSelected ? 'text-amber-200' : 'text-white/45'}>
+              G · FRAG {state.grenadesRemaining}
+            </span>
+            <span className="text-white/45">H · MEDKIT {state.medkitsRemaining}</span>
           </div>
         </div>
       )}

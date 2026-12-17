@@ -197,6 +197,9 @@ export default function App() {
               ammo={hud.ammo}
               reserve={hud.reserve}
               weaponName={hud.weaponName}
+              grenadesRemaining={hud.grenadesRemaining}
+              medkitsRemaining={hud.medkitsRemaining}
+              grenadeSelected={hud.grenadeSelected}
               scoreboardOpen={board}
               fullscreen={fullscreen}
               landscape={landscape}

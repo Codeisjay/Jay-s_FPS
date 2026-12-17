@@ -7,6 +7,7 @@ import {
   raySphereT,
   rayTerrainT,
   segmentBlocked,
+  supportHeight,
   terrainHeightAt,
   clamp,
   randRange,
@@ -31,7 +32,7 @@ import {
 
 export type Difficulty = 'recruit' | 'operator' | 'veteran';
 export type Phase = 'playing' | 'paused' | 'ended';
-export type TouchAction = 'fire' | 'aim' | 'jump' | 'crouch' | 'reload' | 'interact' | 'weapon-next' | 'weapon-previous';
+export type TouchAction = 'fire' | 'aim' | 'jump' | 'grenade' | 'medkit' | 'interact' | 'weapon-next' | 'weapon-previous';
 
 export interface MatchOptions {
   mapId: string;
@@ -67,6 +68,9 @@ export interface HudState {
   mag: number;
   reserve: number;
   weaponName: string;
+  grenadesRemaining: number;
+  medkitsRemaining: number;
+  grenadeSelected: boolean;
   weaponIndex: number;
   weaponCount: number;
   reloading: boolean;
@@ -122,6 +126,16 @@ interface Puff {
   life: number;
   max: number;
   grow: number;
+}
+interface GrenadeProjectile {
+  mesh: THREE.Mesh;
+  velocity: THREE.Vector3;
+  fuse: number;
+}
+interface ExplosionEffect {
+  mesh: THREE.Mesh;
+  life: number;
+  duration: number;
 }
 
 export class Game implements AIWorld {
@@ -179,6 +193,11 @@ export class Game implements AIWorld {
   private tracers: Tracer[] = [];
   private puffs: Puff[] = [];
   private decals: THREE.Mesh[] = [];
+  private grenades: GrenadeProjectile[] = [];
+  private explosions: ExplosionEffect[] = [];
+  private grenadesRemaining = 3;
+  private medkitsRemaining = 1;
+  private grenadeSelected = false;
   private decalIndex = 0;
   private caches: { pos: THREE.Vector3; team: Team; group: THREE.Group; cooldown: number }[] = [];
   private sens: number;
@@ -303,7 +322,6 @@ export class Game implements AIWorld {
       this.caches.push({ pos, team, group: g, cooldown: 0 });
     }
   }
-
   private initEffects() {
     const tracerGeo = new THREE.BoxGeometry(0.03, 0.03, 1);
     for (let i = 0; i < 28; i++) {
@@ -420,9 +438,10 @@ export class Game implements AIWorld {
     if (e.code === 'Tab') e.preventDefault();
     if (this.phase !== 'playing') return;
     this.keys.add(e.code);
-    if (e.code === 'KeyR') this.player.startReload();
-    if (e.code.startsWith('Digit')) this.player.switchSlot(Number(e.code.slice(5)) - 1);
-    if (e.code === 'KeyQ') this.player.switchSlot((this.player.slot + 1) % this.player.slots.length);
+    if (e.code.startsWith('Digit')) this.selectWeapon(Number(e.code.slice(5)) - 1);
+    if (e.code === 'KeyQ') this.selectWeapon((this.player.slot + 1) % this.player.slots.length);
+    if (e.code === 'KeyG' && !e.repeat) this.toggleGrenade();
+    if (e.code === 'KeyH' && !e.repeat) this.useMedkit();
     if (e.code === 'KeyE') this.tryInteract();
     if (e.code === 'Space') e.preventDefault();
   };
@@ -457,7 +476,7 @@ export class Game implements AIWorld {
   private onWheel = (e: WheelEvent) => {
     if (this.phase !== 'playing') return;
     const dir = e.deltaY > 0 ? 1 : -1;
-    this.player.switchSlot((this.player.slot + dir + this.player.slots.length) % this.player.slots.length);
+    this.selectWeapon((this.player.slot + dir + this.player.slots.length) % this.player.slots.length);
   };
 
   setTouchMove(x: number, y: number) {
@@ -551,23 +570,40 @@ export class Game implements AIWorld {
         if (pressed) this.keys.add('Space');
         else this.keys.delete('Space');
         break;
-      case 'crouch':
-        if (pressed) this.keys.add('KeyC');
-        else this.keys.delete('KeyC');
+      case 'grenade':
+        if (pressed) this.toggleGrenade();
         break;
-      case 'reload':
-        if (pressed) this.player.startReload();
+      case 'medkit':
+        if (pressed) this.useMedkit();
         break;
       case 'interact':
         if (pressed) this.tryInteract();
         break;
       case 'weapon-next':
-        if (pressed) this.player.switchSlot((this.player.slot + 1) % this.player.slots.length);
+        if (pressed) this.selectWeapon((this.player.slot + 1) % this.player.slots.length);
         break;
       case 'weapon-previous':
-        if (pressed) this.player.switchSlot((this.player.slot + this.player.slots.length - 1) % this.player.slots.length);
+        if (pressed) this.selectWeapon((this.player.slot + this.player.slots.length - 1) % this.player.slots.length);
         break;
     }
+  }
+
+  private selectWeapon(index: number) {
+    if (index < 0 || index >= this.player.slots.length) return;
+    this.grenadeSelected = false;
+    this.player.switchSlot(index);
+  }
+
+  private toggleGrenade() {
+    if (this.grenadesRemaining > 0) this.grenadeSelected = !this.grenadeSelected;
+  }
+
+  private useMedkit() {
+    const player = this.player;
+    if (!player.alive || this.medkitsRemaining <= 0 || player.health >= player.maxHealth) return;
+    player.health = Math.min(player.maxHealth, player.health + 60);
+    this.medkitsRemaining--;
+    this.grenadeSelected = false;
   }
 
   /* ------------------------------------------------------------- loop */
@@ -613,6 +649,7 @@ export class Game implements AIWorld {
     input.jump = k.has('Space');
     input.aim = this.mouseDown[2] && p.alive;
     input.fire = (this.mouseDown[0] || this.justPressed[0]) && p.alive;
+    if (p.alive && !p.reloading && p.slotState.ammo === 0 && p.slotState.reserve > 0) p.startReload();
 
     // ---- simulate agents
     for (const a of this.agents) {
@@ -634,11 +671,16 @@ export class Game implements AIWorld {
 
     // player fire
     if (p.alive && input.fire) {
-      const autoFire = this.touchAutoFire && autoFireReady;
-      if (autoFire && !p.slotState.spec.auto && p.fireCooldown <= 0) p.fireLatch = false;
-      this.tryFire(p, p.slotState.spec.auto || this.justPressed[0] || autoFire);
+      if (this.grenadeSelected) {
+        if (this.justPressed[0]) this.throwGrenade();
+      } else {
+        const autoFire = this.touchAutoFire && autoFireReady;
+        if (autoFire && !p.slotState.spec.auto && p.fireCooldown <= 0) p.fireLatch = false;
+        this.tryFire(p, p.slotState.spec.auto || this.justPressed[0] || autoFire);
+      }
     }
     this.justPressed[0] = false;
+    this.updateGrenades(dt);
 
     // clamp world bounds
     const b = this.map.bounds;
@@ -702,6 +744,95 @@ export class Game implements AIWorld {
     cache.cooldown = 12;
     this.viewModel.interact();
     audio.reloadEnd();
+  }
+
+  private throwGrenade() {
+    if (!this.player.alive || this.grenadesRemaining <= 0) return;
+    const direction = new THREE.Vector3();
+    this.camera.getWorldDirection(direction);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0x536343, roughness: 0.78, metalness: 0.18 }),
+    );
+    mesh.position.copy(this.camera.position).addScaledVector(direction, 0.55);
+    mesh.castShadow = true;
+    this.scene.add(mesh);
+    this.grenades.push({
+      mesh,
+      velocity: direction.multiplyScalar(12).add(new THREE.Vector3(0, 3.8, 0)),
+      fuse: 2,
+    });
+    this.grenadesRemaining--;
+    this.player.fireCooldown = Math.max(this.player.fireCooldown, 0.35);
+    if (this.grenadesRemaining === 0) this.grenadeSelected = false;
+  }
+
+  private updateGrenades(dt: number) {
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const grenade = this.grenades[i];
+      const previous = grenade.mesh.position.clone();
+      grenade.velocity.y -= 9.81 * dt;
+      const next = previous.clone().addScaledVector(grenade.velocity, dt);
+      if (segmentBlocked(previous, next, this.colliders, true)) {
+        grenade.velocity.multiplyScalar(-0.42);
+      } else {
+        const terrainFloor = this.terrain ? terrainHeightAt(next.x, next.z, this.terrain) ?? 0 : 0;
+        const floor = Math.max(terrainFloor, supportHeight(next.x, next.z, previous.y, this.colliders, 1));
+        if (next.y - 0.16 <= floor && grenade.velocity.y < 0) {
+          next.y = floor + 0.16;
+          grenade.velocity.y = Math.abs(grenade.velocity.y) * 0.42;
+          grenade.velocity.x *= 0.76;
+          grenade.velocity.z *= 0.76;
+        }
+        grenade.mesh.position.copy(next);
+      }
+      grenade.fuse -= dt;
+      if (grenade.fuse <= 0) {
+        this.detonateGrenade(grenade);
+        this.grenades.splice(i, 1);
+      }
+    }
+  }
+
+  private detonateGrenade(grenade: GrenadeProjectile) {
+    const origin = grenade.mesh.position.clone();
+    this.scene.remove(grenade.mesh);
+    grenade.mesh.geometry.dispose();
+    (grenade.mesh.material as THREE.Material).dispose();
+
+    const radius = 6;
+    for (const target of this.agents) {
+      if (!target.alive || target.team === this.player.team) continue;
+      const point = new THREE.Vector3(target.pos.x, target.pos.y + target.eyeHeight * 0.65, target.pos.z);
+      const distance = origin.distanceTo(point);
+      if (distance >= radius || segmentBlocked(origin, point, this.colliders, false, this.terrain)) continue;
+      target.applyDamage(100 * (1 - distance / radius), this.player, false, this, point, 'FRAG GRENADE');
+    }
+
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff8a35, transparent: true, opacity: 0.62, depthWrite: false }),
+    );
+    mesh.position.copy(origin);
+    mesh.scale.setScalar(0.4);
+    this.scene.add(mesh);
+    this.explosions.push({ mesh, life: 0.36, duration: 0.36 });
+    this.spawnPuff(origin, 0xff8a35, 5);
+  }
+
+  private clearGrenadeEffects() {
+    for (const grenade of this.grenades) {
+      this.scene.remove(grenade.mesh);
+      grenade.mesh.geometry.dispose();
+      (grenade.mesh.material as THREE.Material).dispose();
+    }
+    for (const effect of this.explosions) {
+      this.scene.remove(effect.mesh);
+      effect.mesh.geometry.dispose();
+      (effect.mesh.material as THREE.Material).dispose();
+    }
+    this.grenades = [];
+    this.explosions = [];
   }
 
   private awardProgress(amount: number) {
@@ -824,7 +955,7 @@ export class Game implements AIWorld {
     shooter.rig.flash.scale.setScalar(randRange(0.32, 0.5));
   }
 
-  onDamage(target: Agent, attacker: Agent, amount: number, headshot: boolean, point: THREE.Vector3) {
+  onDamage(target: Agent, attacker: Agent, amount: number, headshot: boolean, point: THREE.Vector3, weaponName?: string) {
     attacker.damageDone += amount;
     if (attacker.isPlayer) {
       this.hitMarker = 0.28;
@@ -856,7 +987,7 @@ export class Game implements AIWorld {
         killerTeam: attacker.team,
         victimTeam: target.team,
         head: headshot,
-        weapon: attacker.slotState.spec.name,
+        weapon: weaponName ?? attacker.slotState.spec.name,
         t: this.time,
       });
       if (attacker.isPlayer) {
@@ -986,6 +1117,10 @@ export class Game implements AIWorld {
   }
 
   restart(capturePointer = true) {
+    this.clearGrenadeEffects();
+    this.grenadesRemaining = 3;
+    this.medkitsRemaining = 1;
+    this.grenadeSelected = false;
     this.time = 0;
     this.timeLeft = this.opts.matchTime;
     this.scoreBlue = 0;
@@ -1132,6 +1267,19 @@ export class Game implements AIWorld {
         if (p.life <= 0) p.sprite.visible = false;
       }
     }
+    for (let i = this.explosions.length - 1; i >= 0; i--) {
+      const effect = this.explosions[i];
+      effect.life -= dt;
+      const progress = 1 - effect.life / effect.duration;
+      effect.mesh.scale.setScalar(0.4 + progress * 5.6);
+      (effect.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - progress) * 0.62;
+      if (effect.life <= 0) {
+        this.scene.remove(effect.mesh);
+        effect.mesh.geometry.dispose();
+        (effect.mesh.material as THREE.Material).dispose();
+        this.explosions.splice(i, 1);
+      }
+    }
   }
 
   /* -------------------------------------------------------------- state */
@@ -1173,6 +1321,9 @@ export class Game implements AIWorld {
       mag: slot.spec.mag,
       reserve: slot.reserve,
       weaponName: slot.spec.name,
+      grenadesRemaining: this.grenadesRemaining,
+      medkitsRemaining: this.medkitsRemaining,
+      grenadeSelected: this.grenadeSelected,
       weaponIndex: p.slot,
       weaponCount: p.slots.length,
       reloading: p.reloading,
@@ -1225,6 +1376,7 @@ export class Game implements AIWorld {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.unbindEvents();
+    this.clearGrenadeEffects();
     for (const a of this.agents) a.rig.dispose();
     this.renderer.dispose();
   }

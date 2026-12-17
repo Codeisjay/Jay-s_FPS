@@ -9,6 +9,8 @@ function ActionButton({
   hint,
   className,
   prominent = false,
+  selected = false,
+  disabled = false,
 }: {
   game: Game;
   action: TouchAction;
@@ -17,6 +19,8 @@ function ActionButton({
   hint?: string;
   className: string;
   prominent?: boolean;
+  selected?: boolean;
+  disabled?: boolean;
 }) {
   const release = () => game.setTouchAction(action, false);
   const press = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -29,14 +33,20 @@ function ActionButton({
     <button
       type="button"
       aria-label={label}
+      aria-pressed={action === 'grenade' ? selected : undefined}
+      disabled={disabled}
       onPointerDown={press}
       onPointerUp={release}
       onPointerCancel={release}
       onLostPointerCapture={release}
       onContextMenu={(event) => event.preventDefault()}
       className={`pointer-events-auto absolute flex touch-none select-none items-center justify-center rounded-full border font-bold tracking-widest shadow-lg backdrop-blur-sm active:scale-95 ${className} ${
-        prominent ? 'border-red-300/80 bg-red-500/30 text-white' : 'border-white/30 bg-black/55 text-white/85'
-      }`}
+        prominent
+          ? 'border-red-300/80 bg-red-500/30 text-white'
+          : selected
+            ? 'border-amber-300/80 bg-amber-300/25 text-amber-100'
+            : 'border-white/30 bg-black/55 text-white/85'
+      } ${disabled ? 'opacity-40' : ''}`}
     >
       {detail || hint ? (
         <span className="flex flex-col items-center gap-1 leading-none">
@@ -57,6 +67,9 @@ export function TouchControls({
   ammo,
   reserve,
   weaponName,
+  grenadesRemaining,
+  medkitsRemaining,
+  grenadeSelected,
   scoreboardOpen,
   fullscreen,
   landscape,
@@ -69,6 +82,9 @@ export function TouchControls({
   ammo: number;
   reserve: number;
   weaponName: string;
+  grenadesRemaining: number;
+  medkitsRemaining: number;
+  grenadeSelected: boolean;
   scoreboardOpen: boolean;
   fullscreen: boolean;
   landscape: boolean;
@@ -226,9 +242,9 @@ export function TouchControls({
       <ActionButton
         game={game}
         action="fire"
-        label="FIRE"
-        detail={`${ammo}/${reserve}`}
-        hint={weaponName}
+        label={grenadeSelected ? 'THROW' : 'FIRE'}
+        detail={grenadeSelected ? `${grenadesRemaining} LEFT` : `${ammo}/${reserve}`}
+        hint={grenadeSelected ? 'FRAG GRENADE' : weaponName}
         className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_18px)] right-3 h-[84px] w-[84px] text-xs"
         prominent
       />
@@ -246,15 +262,20 @@ export function TouchControls({
       />
       <ActionButton
         game={game}
-        action="crouch"
-        label="CROUCH"
+        action="grenade"
+        label="GREN"
+        detail={`${grenadesRemaining}`}
         className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_78px)] right-[100px] h-12 w-12 text-[7px]"
+        selected={grenadeSelected}
+        disabled={grenadesRemaining <= 0}
       />
       <ActionButton
         game={game}
-        action="reload"
-        label="RELOAD"
+        action="medkit"
+        label="MEDKIT"
+        detail={`${medkitsRemaining}`}
         className="bottom-[calc(env(safe-area-inset-bottom,0px)_+_136px)] right-[100px] h-12 w-12 text-[7px]"
+        disabled={medkitsRemaining <= 0}
       />
       {canInteract && (
         <ActionButton

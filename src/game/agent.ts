@@ -61,7 +61,7 @@ export interface AIWorld {
   agents: Agent[];
   objectives: ObjectiveSite[];
   time: number;
-  onDamage(target: Agent, attacker: Agent, amount: number, headshot: boolean, point: THREE.Vector3): void;
+  onDamage(target: Agent, attacker: Agent, amount: number, headshot: boolean, point: THREE.Vector3, weaponName?: string): void;
   tryFire(shooter: Agent, wantFire: boolean): void;
 }
 
@@ -562,12 +562,12 @@ export class Agent {
     }
   }
 
-  applyDamage(amount: number, attacker: Agent, headshot: boolean, world: AIWorld, point: THREE.Vector3) {
+  applyDamage(amount: number, attacker: Agent, headshot: boolean, world: AIWorld, point: THREE.Vector3, weaponName?: string) {
     if (!this.alive) return;
     const dmg = this.spawnProtect > 0 ? amount * 0.5 : amount;
     this.health -= dmg;
     this.rig.hitFlash = 1;
-    world.onDamage(this, attacker, dmg, headshot, point);
+    world.onDamage(this, attacker, dmg, headshot, point, weaponName);
     if (this.health <= 0) {
       this.alive = false;
       this.deaths++;
