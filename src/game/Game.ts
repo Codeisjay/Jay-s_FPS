@@ -477,6 +477,8 @@ export class Game implements AIWorld {
     if (e.code === 'KeyB' && !e.repeat) this.toggleInventory();
     if (e.code === 'KeyH' && !e.repeat) this.useMedkit();
     if (e.code === 'KeyE') this.tryInteract();
+    if (e.code === 'KeyR' && !e.repeat && this.player.alive) this.player.startReload();
+    if (e.code === 'KeyI' && !e.repeat) this.viewModel.inspect();
     if (e.code === 'Space') e.preventDefault();
   };
 
@@ -1001,36 +1003,63 @@ export class Game implements AIWorld {
 
     const origin = new THREE.Vector3();
     const dir = new THREE.Vector3();
+    const muzzle = new THREE.Vector3();
     if (shooter.isPlayer) {
-      this.camera.getWorldDirection(dir);
-      origin.copy(this.camera.position);
+      const cameraDirection = new THREE.Vector3();
+      this.camera.getWorldDirection(cameraDirection);
+      this.camera.getWorldPosition(origin);
+
+      let cameraBestT = spec.range;
+      for (const bx of this.colliders) cameraBestT = Math.min(cameraBestT, rayBoxT(origin.x, origin.y, origin.z, cameraDirection.x, cameraDirection.y, cameraDirection.z, bx));
+      if (this.terrain) cameraBestT = Math.min(cameraBestT, rayTerrainT(origin, cameraDirection, cameraBestT, this.terrain));
+      for (const a of this.agents) {
+        if (a === shooter || !a.alive) continue;
+        for (const s of a.hitSpheres()) {
+          cameraBestT = Math.min(cameraBestT, raySphereT(origin.x, origin.y, origin.z, cameraDirection.x, cameraDirection.y, cameraDirection.z, s.c.x, s.c.y, s.c.z, s.r));
+        }
+      }
+      const aimTarget = origin.clone().addScaledVector(cameraDirection, cameraBestT);
+
+      const moving = Math.hypot(shooter.vel.x, shooter.vel.z) > 1.2;
+      let spread = shooter.input.aim ? spec.aimSpread : spec.spread;
+      if (moving) spread *= 1.7;
+      if (shooter.airborne) spread *= 2.2;
+      if (shooter.crouch > 0.5) spread *= 0.65;
+      if (spread > 0) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * spread;
+        const up = new THREE.Vector3(0, 1, 0);
+        const right = new THREE.Vector3().crossVectors(cameraDirection, up).normalize();
+        const trueUp = new THREE.Vector3().crossVectors(right, cameraDirection).normalize();
+        aimTarget.addScaledVector(right, Math.cos(a) * r).addScaledVector(trueUp, Math.sin(a) * r);
+      }
+
+      this.viewModel.getMuzzleWorldPosition(muzzle);
+      origin.copy(muzzle);
+      dir.subVectors(aimTarget, origin).normalize();
     } else {
       dir.set(Math.sin(shooter.yaw) * Math.cos(shooter.pitch), Math.sin(shooter.pitch), Math.cos(shooter.yaw) * Math.cos(shooter.pitch)).normalize();
       origin.set(shooter.pos.x, shooter.pos.y + shooter.eyeHeight, shooter.pos.z);
+      shooter.rig.root.updateMatrixWorld(true);
+      shooter.rig.muzzle.getWorldPosition(muzzle);
+
+      let spread = shooter.input.aim ? spec.aimSpread : spec.spread;
+      const moving = Math.hypot(shooter.vel.x, shooter.vel.z) > 1.2;
+      if (moving) spread *= 1.7;
+      if (shooter.airborne) spread *= 2.2;
+      if (shooter.crouch > 0.5) spread *= 0.65;
+      spread *= lerp(1.5, 1.0, clamp(shooter.accuracy, 0.4, 1.6));
+      if (spread > 0) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * spread;
+        const up = new THREE.Vector3(0, 1, 0);
+        const right = new THREE.Vector3().crossVectors(dir, up).normalize();
+        const trueUp = new THREE.Vector3().crossVectors(right, dir).normalize();
+        dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(trueUp, Math.sin(a) * r).normalize();
+      }
     }
 
-    // spread
-    const moving = Math.hypot(shooter.vel.x, shooter.vel.z) > 1.2;
-    let spread = shooter.input.aim ? spec.aimSpread : spec.spread;
-    if (moving) spread *= 1.7;
-    if (shooter.airborne) spread *= 2.2;
-    if (shooter.crouch > 0.5) spread *= 0.65;
-    spread *= shooter.isPlayer ? 1 : lerp(1.5, 1.0, clamp(shooter.accuracy, 0.4, 1.6));
-    if (spread > 0) {
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.sqrt(Math.random()) * spread;
-      const up = new THREE.Vector3(0, 1, 0);
-      const right = new THREE.Vector3().crossVectors(dir, up).normalize();
-      const trueUp = new THREE.Vector3().crossVectors(right, dir).normalize();
-      dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(trueUp, Math.sin(a) * r).normalize();
-    }
-
-    // muzzle position for the tracer
-    shooter.rig.root.updateMatrixWorld(true);
-    const muzzle = shooter.rig.muzzle.getWorldPosition(new THREE.Vector3());
-    if (shooter.isPlayer) this.viewModel.getMuzzleWorldPosition(muzzle);
-
-    // hitscan
+    // hitscan uses the exact muzzle-origin/tracer trajectory
     let bestT = spec.range;
     let hitAgent: Agent | null = null;
     let head = false;
@@ -1062,7 +1091,10 @@ export class Game implements AIWorld {
     }
     const end = origin.clone().addScaledVector(dir, Math.min(bestT, spec.range));
     this.spawnTracer(muzzle, end, spec.tracerColor);
-    if (shooter.isPlayer) this.viewModel.fire();
+    if (shooter.isPlayer) {
+      this.viewModel.fire();
+      this.spawnPuff(muzzle, 0x9b9b91, 0.32);
+    }
 
     if (hitAgent) {
       const falloff =
@@ -1543,6 +1575,7 @@ export class Game implements AIWorld {
     this.unbindEvents();
     this.clearGrenadeEffects();
     for (const a of this.agents) a.rig.dispose();
+    this.viewModel.dispose();
     this.renderer.dispose();
   }
 }
