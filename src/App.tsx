@@ -5,6 +5,7 @@ import { EndScreen, MainMenu, PauseMenu } from './ui/Screens';
 import { TouchControls } from './ui/TouchControls';
 import { audio } from './game/audio';
 import { preloadGraveyardModel } from './game/maps';
+import { loadM16Asset, retryM16Asset } from './game/weaponAssets';
 
 function detectTouchMode() {
   const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
@@ -29,6 +30,30 @@ export default function App() {
   const [mobileNotice, setMobileNotice] = useState('');
   const [loadingProgress, setLoadingProgress] = useState<number | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
+  const [weaponReady, setWeaponReady] = useState(false);
+  const [weaponLoading, setWeaponLoading] = useState(true);
+  const [weaponProgress, setWeaponProgress] = useState(0);
+  const [weaponError, setWeaponError] = useState<string | null>(null);
+
+  const preloadWeapon = (retry = false) => {
+    setWeaponLoading(true);
+    setWeaponError(null);
+    setWeaponReady(false);
+    setWeaponProgress(0);
+    const request = retry ? retryM16Asset((percent) => setWeaponProgress(percent)) : loadM16Asset((percent) => setWeaponProgress(percent));
+    void request.then(() => {
+      setWeaponProgress(100);
+      setWeaponReady(true);
+      setWeaponLoading(false);
+    }).catch((error) => {
+      setWeaponLoading(false);
+      setWeaponError(error instanceof Error ? error.message : 'The M16A2 weapon failed to load.');
+    });
+  };
+
+  useEffect(() => {
+    preloadWeapon();
+  }, []);
 
   useEffect(() => {
     const updateDisplayMode = () => {
@@ -76,6 +101,7 @@ export default function App() {
   };
 
   const startGame = (opts: MatchOptions) => {
+    if (!weaponReady) return;
     if (touchMode) void requestLandscapeFullscreen();
     audio.resume();
     audio.startMusic();
@@ -267,7 +293,17 @@ export default function App() {
           )}
         </>
       )}
-      {screen === 'menu' && <MainMenu onStart={startGame} touchMode={touchMode} />}
+      {screen === 'menu' && (
+        <MainMenu
+          onStart={startGame}
+          touchMode={touchMode}
+          weaponReady={weaponReady}
+          weaponLoading={weaponLoading}
+          weaponProgress={weaponProgress}
+          weaponError={weaponError}
+          onRetryWeapon={() => preloadWeapon(true)}
+        />
+      )}
     </div>
   );
 }

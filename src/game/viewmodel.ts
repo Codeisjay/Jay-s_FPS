@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadM16Asset } from './weaponAssets';
+import { createM16Instance, getCachedM16Asset, loadM16Asset } from './weaponAssets';
 import { buildGun, gunDimensions, type WeaponModelKind } from './weapons';
 import { fabricTexture } from './textures';
 import { TEAMS } from './character';
@@ -155,48 +155,58 @@ export class PlayerViewModel {
 
   private loadM16() {
     if (this.m16Loaded || this.m16Loading) return;
+    const cached = getCachedM16Asset();
+    if (cached) {
+      const instance = createM16Instance();
+      if (instance) this.installM16(instance);
+      return;
+    }
     this.m16Loading = true;
     void loadM16Asset().then((gltf) => {
-      const model = gltf.scene;
-      model.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(model);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      const scale = 1.55 / Math.max(size.x, size.y, size.z);
-      model.position.copy(center).multiplyScalar(-scale);
-      model.scale.setScalar(scale);
-      model.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          object.frustumCulled = false;
-          object.castShadow = false;
-          object.receiveShadow = false;
-          object.renderOrder = 21;
-        }
-      });
-      this.m16Model = model;
-      this.m16Loaded = true;
-      this.m16Loading = false;
-      if (this.gunKind === 'rifle') this.gunHolder.add(model);
-      this.m16Mixer = new THREE.AnimationMixer(model);
-      const reloadClip = gltf.animations.find((clip) =>
-        /reload|magazine/i.test(`${clip.name} ${clip.tracks.map((track) => track.name).join(' ')}`),
-      ) ?? (gltf.animations.some((clip) =>
-        /magazine/i.test(clip.tracks.map((track) => track.name).join(' ')),
-      ) ? gltf.animations.find((clip) =>
-        /magazine/i.test(clip.tracks.map((track) => track.name).join(' ')),
-      ) : undefined);
-      if (reloadClip) {
-        this.m16Action = this.m16Mixer.clipAction(reloadClip);
-        this.m16Action.enabled = true;
-        this.m16Action.weight = 1;
-        this.m16Action.setLoop(THREE.LoopOnce, 1);
-        this.m16Action.clampWhenFinished = true;
-      }
-      console.info('[M16A2] loaded', { size: size.toArray(), nodes: model.children.length, animations: gltf.animations.map((clip) => clip.name), reloadClip: reloadClip?.name ?? null });
+      const instance = createM16Instance();
+      if (instance) this.installM16(instance);
     }).catch((error) => {
       this.m16Loading = false;
       console.error('[M16A2] failed to load', error);
     });
+  }
+
+  private installM16(gltf: import('three/examples/jsm/loaders/GLTFLoader.js').GLTF) {
+    const model = gltf.scene;
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const scale = 1.55 / Math.max(size.x, size.y, size.z);
+    model.position.copy(center).multiplyScalar(-scale);
+    model.scale.setScalar(scale);
+    let meshCount = 0;
+    model.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        meshCount++;
+        object.visible = true;
+        object.frustumCulled = false;
+        object.castShadow = false;
+        object.receiveShadow = false;
+        object.renderOrder = 21;
+      }
+    });
+    if (meshCount === 0) throw new Error('M16A2 instance has no visible meshes.');
+    this.m16Model = model;
+    this.m16Loaded = true;
+    this.m16Loading = false;
+    if (this.gunKind === 'rifle') this.gunHolder.add(model);
+    this.m16Mixer = new THREE.AnimationMixer(model);
+    const reloadClip = gltf.animations.find((clip) =>
+      /reload|magazine/i.test(`${clip.name} ${clip.tracks.map((track) => track.name).join(' ')}`),
+    ) ?? gltf.animations.find((clip) => /magazine/i.test(clip.tracks.map((track) => track.name).join(' ')));
+    if (reloadClip) {
+      this.m16Action = this.m16Mixer.clipAction(reloadClip);
+      this.m16Action.enabled = true;
+      this.m16Action.weight = 1;
+      this.m16Action.setLoop(THREE.LoopOnce, 1);
+      this.m16Action.clampWhenFinished = true;
+    }
   }
 
   fire() {
@@ -297,6 +307,7 @@ export class PlayerViewModel {
   dispose() {
     this.m16Mixer?.stopAllAction();
     this.root.removeFromParent();
+    if (this.gunKind === 'rifle') return;
     this.root.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.geometry.dispose();

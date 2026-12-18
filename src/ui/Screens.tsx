@@ -77,7 +77,23 @@ function Pill({ active, onClick, children, accent = '#46ffc0' }: { active: boole
   );
 }
 
-export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) => void; touchMode: boolean }) {
+export function MainMenu({
+  onStart,
+  touchMode,
+  weaponReady,
+  weaponLoading,
+  weaponProgress,
+  weaponError,
+  onRetryWeapon,
+}: {
+  onStart: (o: MatchOptions) => void;
+  touchMode: boolean;
+  weaponReady: boolean;
+  weaponLoading: boolean;
+  weaponProgress: number;
+  weaponError: string | null;
+  onRetryWeapon: () => void;
+}) {
   const [mapId, setMapId] = useState('construction');
   const [team, setTeam] = useState<'blue' | 'red'>('blue');
   const [difficulty, setDifficulty] = useState<Difficulty>('operator');
@@ -241,10 +257,28 @@ export function MainMenu({ onStart, touchMode }: { onStart: (o: MatchOptions) =>
 
             <button
               onClick={start}
-              className="hacker-deploy min-h-14 w-full border border-emerald-300 bg-emerald-300 py-4 text-lg font-black tracking-[0.4em] text-[#06120e] transition-all hover:bg-emerald-200 hover:shadow-[0_0_30px_rgba(70,255,190,0.4)]"
+              disabled={!weaponReady}
+              className="hacker-deploy min-h-14 w-full border border-emerald-300 bg-emerald-300 py-4 text-lg font-black tracking-[0.4em] text-[#06120e] transition-all hover:bg-emerald-200 hover:shadow-[0_0_30px_rgba(70,255,190,0.4)] disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-white/10 disabled:text-white/40"
             >
-              DEPLOY
+              {!weaponReady ? (weaponLoading ? `LOADING WEAPON · ${weaponProgress}%` : 'WEAPON UNAVAILABLE') : 'DEPLOY'}
             </button>
+            {(weaponLoading || weaponError) && (
+              <div className="border border-white/15 bg-black/35 px-3 py-2 text-center">
+                {weaponError ? (
+                  <>
+                    <div className="text-[10px] font-bold tracking-[0.18em] text-red-300">M16A2 LOAD FAILED</div>
+                    <p className="mt-1 text-[10px] text-white/60">{weaponError}</p>
+                    <button onClick={onRetryWeapon} className="mt-2 border border-white/25 px-3 py-1.5 text-[10px] tracking-widest">RETRY WEAPON</button>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-[10px] font-bold tracking-[0.24em] text-amber-300/90">LOADING WEAPON…</div>
+                    <div className="mt-2 h-1 overflow-hidden bg-white/10"><div className="h-full bg-amber-300 transition-[width] duration-150" style={{ width: `${weaponProgress}%` }} /></div>
+                    <div className="mt-1 text-[9px] tracking-widest text-white/45">{weaponProgress}%</div>
+                  </>
+                )}
+              </div>
+            )}
             <p className="text-center text-[10px] tracking-[0.2em] text-white/35">
               {touchMode ? 'ROTATE TO LANDSCAPE · DEPLOY FOR FULLSCREEN · LEFT STICK MOVE' : 'CLICK TO LOCK THE MOUSE · PRESS ESC TO PAUSE · TAB FOR SCOREBOARD'}
             </p>

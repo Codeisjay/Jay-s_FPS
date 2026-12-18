@@ -423,7 +423,8 @@ export class Game implements AIWorld {
   };
 
   private applyRenderResolution() {
-    const deviceRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const touchDevice = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    const deviceRatio = Math.min(window.devicePixelRatio || 1, touchDevice ? 1.35 : 2);
     this.renderer.setPixelRatio(deviceRatio * this.renderScale);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
