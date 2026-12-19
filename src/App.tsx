@@ -4,7 +4,6 @@ import { Hud, Scoreboard, type MinimapData } from './ui/Hud';
 import { EndScreen, MainMenu, PauseMenu } from './ui/Screens';
 import { TouchControls } from './ui/TouchControls';
 import { audio } from './game/audio';
-import { preloadGraveyardModel } from './game/maps';
 import { loadM16Asset, retryM16Asset } from './game/weaponAssets';
 
 function detectTouchMode() {
@@ -109,7 +108,7 @@ export default function App() {
     setHud(null);
     setMapData(null);
     setFatal(null);
-    setLoadingProgress(opts.mapId === 'graveyard' ? 0 : null);
+    setLoadingProgress(null);
     setInstance((i) => i + 1);
     setScreen('game');
   };
@@ -137,13 +136,7 @@ export default function App() {
     let lockTimer: number | null = null;
     const initialize = async () => {
       try {
-        if (opts.mapId === 'graveyard') {
-          await preloadGraveyardModel((loaded, total) => {
-            if (!cancelled && total > 0) setLoadingProgress(Math.min(99, Math.floor((loaded / total) * 100)));
-          });
-        }
         if (cancelled) return;
-        if (opts.mapId === 'graveyard') setLoadingProgress(100);
         game = new Game(canvas, opts, setHud, (data) => setMapData(data as MinimapData));
         if (cancelled) {
           game.dispose();

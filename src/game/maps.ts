@@ -1299,10 +1299,9 @@ function buildGraveyard(source: THREE.Group | null): GameMap {
 }
 
 export function buildMap(id: string, graveyardScene?: THREE.Group): GameMap {
+  if (id === 'graveyard') throw new Error('The graveyard map has been removed.');
   const map =
-    id === 'graveyard'
-      ? buildGraveyard(graveyardScene ?? graveyardModel)
-      : id === 'warehouse'
+    id === 'warehouse'
       ? buildWarehouse()
       : id === 'apartments'
         ? buildAbandonedApartments()

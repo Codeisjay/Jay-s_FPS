@@ -45,14 +45,6 @@ const MAPS = [
     accent: '#e9c56b',
     image: '/assets/maps/platform1.svg',
   },
-  {
-    id: 'graveyard',
-    name: 'GRAVEYARD — TACTICAL COMBAT ARENA',
-    tag: 'HILLSIDE / FLANKING ROUTES',
-    desc: 'A complete scanned burial ground with stone enclosures, winding paths, and separated squad entry points.',
-    accent: '#a8c58a',
-    image: '/assets/maps/graveyard.svg',
-  },
 ];
 
 const DIFFS: { id: Difficulty; name: string; desc: string }[] = [
@@ -399,26 +391,6 @@ export function MainMenu({
                 </a>
                 .
                 {' '}Modified for the game: scaled, recolored, and the road base omitted.
-              </p>
-              <p className="mt-2">
-                Graveyard environment:{' '}
-                <a
-                  className="text-white/65 underline underline-offset-2"
-                  href="https://sketchfab.com/3d-models/cragg-graveyard-ballyard-tn031-010003-a606871372c149269be896012d9c5a00"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Cragg Graveyard Ballyard TN031-010003-
-                </a>{' '}
-                by{' '}
-                <a className="text-white/65 underline underline-offset-2" href="https://sketchfab.com/caimin" target="_blank" rel="noreferrer">
-                  Archaeological Survey of Ireland
-                </a>
-                , licensed under{' '}
-                <a className="text-white/65 underline underline-offset-2" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
-                  CC BY 4.0
-                </a>
-                . Geometry compressed; source textures retained.
               </p>
             </div>
           </aside>
