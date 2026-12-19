@@ -1,5 +1,6 @@
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { assetUrl } from '../utils/assets';
 
 let m16Promise: Promise<GLTF> | null = null;
 let m16Asset: GLTF | null = null;
@@ -11,7 +12,7 @@ export function loadM16Asset(onProgress?: (percent: number) => void): Promise<GL
     m16Attempts++;
     m16Promise = new Promise((resolve, reject) => {
       new GLTFLoader().load(
-        '/assets/models/m16_a2_assault_rifle_-_animated.glb',
+        assetUrl('assets/models/m16_a2_assault_rifle_-_animated.glb'),
         (gltf) => {
           gltf.scene.updateMatrixWorld(true);
           let meshes = 0;

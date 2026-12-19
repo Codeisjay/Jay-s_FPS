@@ -1,4 +1,6 @@
 /** Combines local sound assets with synthesised WebAudio effects. */
+import { assetUrl } from '../utils/assets';
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -41,7 +43,7 @@ export class AudioEngine {
 
   startMusic() {
     if (!this.music) {
-      this.music = new Audio('/assets/audio/bgm.mp3');
+      this.music = new Audio(assetUrl('assets/audio/bgm.mp3'));
       this.music.loop = true;
       this.music.preload = 'auto';
       this.music.volume = 0.1;
@@ -61,7 +63,7 @@ export class AudioEngine {
     const context = this.ctx;
     if (!context || this.gunfire || this.gunfireLoading || this.gunfireFailed) return;
     this.gunfireLoading = true;
-    void fetch('/assets/audio/fire.mp3')
+    void fetch(assetUrl('assets/audio/fire.mp3'))
       .then((response) => {
         if (!response.ok) throw new Error(`Gunfire audio request failed with status ${response.status}`);
         return response.arrayBuffer();
@@ -83,7 +85,7 @@ export class AudioEngine {
     const context = this.ctx;
     if (!context || this.explosionBuffer || this.explosionLoading || this.explosionFailed) return;
     this.explosionLoading = true;
-    void fetch('/assets/audio/explosion.mp3')
+    void fetch(assetUrl('assets/audio/explosion.mp3'))
       .then((response) => {
         if (!response.ok) throw new Error(`Grenade explosion audio request failed with status ${response.status}`);
         return response.arrayBuffer();
@@ -123,7 +125,7 @@ export class AudioEngine {
     }
 
     if (!this.reloadSound) {
-      this.reloadSound = new Audio('/assets/audio/reload.mp3');
+      this.reloadSound = new Audio(assetUrl('assets/audio/reload.mp3'));
       this.reloadSound.preload = 'auto';
       this.reloadSound.volume = 0.55;
     }
@@ -135,7 +137,7 @@ export class AudioEngine {
 
   enemyHurt(restart = false) {
     if (!this.enemyHurtSound) {
-      this.enemyHurtSound = new Audio('/assets/audio/hurt.mp3');
+      this.enemyHurtSound = new Audio(assetUrl('assets/audio/hurt.mp3'));
       this.enemyHurtSound.preload = 'auto';
       this.enemyHurtSound.volume = 0.55;
     }

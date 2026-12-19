@@ -225,6 +225,10 @@ export class Game implements AIWorld {
   private tmpV = new THREE.Vector3();
   private tmpV2 = new THREE.Vector3();
   private objectiveTakenAt: Record<string, number> = { A: -10, B: -10 };
+  private readonly diagnosticsEnabled = new URLSearchParams(window.location.search).get('perf') === '1';
+  private diagnosticsOverlay: HTMLDivElement | null = null;
+  private diagnosticsFrameTimes: number[] = [];
+  private diagnosticsTimer = 0;
 
   constructor(canvas: HTMLCanvasElement, opts: MatchOptions, onState: (s: HudState) => void, onReady: (data: unknown) => void) {
     this.opts = opts;
@@ -311,7 +315,43 @@ export class Game implements AIWorld {
 
     this.bindEvents();
     this.lastTime = performance.now();
+    this.pushState();
+    if (this.diagnosticsEnabled) this.initDiagnostics();
     this.loop();
+  }
+
+  private initDiagnostics() {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;padding:8px 10px;background:rgba(0,0,0,.78);color:#dff;font:11px/1.35 monospace;white-space:pre;pointer-events:none;';
+    document.body.appendChild(overlay);
+    this.diagnosticsOverlay = overlay;
+  }
+
+  private updateDiagnostics(dt: number) {
+    if (!this.diagnosticsEnabled || !this.diagnosticsOverlay) return;
+    const frameMs = dt * 1000;
+    if (Number.isFinite(frameMs) && frameMs > 0) this.diagnosticsFrameTimes.push(frameMs);
+    this.diagnosticsTimer += dt;
+    if (this.diagnosticsTimer < 1) return;
+    this.diagnosticsTimer = 0;
+    const frames = this.diagnosticsFrameTimes.splice(0);
+    const sorted = [...frames].sort((a, b) => a - b);
+    const avg = frames.length ? frames.reduce((sum, frame) => sum + frame, 0) / frames.length : 0;
+    const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
+    const lowCount = Math.max(1, Math.floor(sorted.length * 0.01));
+    const lowFrames = sorted.slice(-lowCount);
+    const lowAvg = lowFrames.length ? lowFrames.reduce((sum, frame) => sum + frame, 0) / lowFrames.length : 0;
+    const activeEnemies = this.agents.filter((agent) => !agent.isPlayer && agent.alive).length;
+    const activeEffects = this.tracers.filter((tracer) => tracer.life > 0).length
+      + this.puffs.filter((puff) => puff.life > 0).length
+      + this.explosions.length;
+    this.diagnosticsOverlay.textContent =
+      `FPS ${avg ? (1000 / avg).toFixed(1) : '0'}  1% low ${lowAvg ? (1000 / lowAvg).toFixed(1) : '0'}\n`
+      + `P95 ${p95.toFixed(1)} ms  worst ${sorted.length ? sorted[sorted.length - 1].toFixed(1) : '0'} ms\n`
+      + `draw calls ${this.renderer.info.render.calls}  triangles ${this.renderer.info.render.triangles}\n`
+      + `geometries ${this.renderer.info.memory.geometries}  textures ${this.renderer.info.memory.textures}\n`
+      + `pixel ratio ${this.renderer.getPixelRatio()}  buffer ${this.renderer.domElement.width}x${this.renderer.domElement.height}\n`
+      + `enemies ${activeEnemies}  grenades ${this.grenades.length}  active effects ${activeEffects}`;
   }
 
   /* ------------------------------------------------------------- setup */
@@ -751,8 +791,9 @@ export class Game implements AIWorld {
       this.update(dt);
     }
     this.renderer.render(this.scene, this.camera);
+    this.updateDiagnostics(dt);
     this.stateTimer += dt;
-    if (this.stateTimer > 0.05) {
+    if (this.stateTimer > 0.1) {
       this.stateTimer = 0;
       this.pushState();
     }
@@ -1575,6 +1616,7 @@ export class Game implements AIWorld {
     cancelAnimationFrame(this.raf);
     this.unbindEvents();
     this.clearGrenadeEffects();
+    this.diagnosticsOverlay?.remove();
     for (const a of this.agents) a.rig.dispose();
     this.viewModel.dispose();
     this.renderer.dispose();

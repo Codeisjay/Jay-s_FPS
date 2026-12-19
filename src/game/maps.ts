@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MapBuilder } from './builder';
-import graveyardCollision from './graveyard-collision.json';
 import { makeBox, terrainHeightAt, type Box, type TerrainHeightField } from './geom';
 import { glowTexture } from './textures';
+import { assetUrl } from '../utils/assets';
 
 export interface ObjectiveSite {
   id: 'A' | 'B';
@@ -906,49 +905,12 @@ function makeStationBoard(title: string, lines: string[], width: number, height:
 }
 
 let stationModelPromise: Promise<THREE.Group> | null = null;
-let graveyardModel: THREE.Group | null = null;
-let graveyardModelPromise: Promise<THREE.Group> | null = null;
-const graveyardProgressListeners = new Set<(loaded: number, total: number) => void>();
-
-export function preloadGraveyardModel(onProgress?: (loaded: number, total: number) => void): Promise<THREE.Group> {
-  if (graveyardModel) {
-    onProgress?.(1, 1);
-    return Promise.resolve(graveyardModel);
-  }
-  if (onProgress) graveyardProgressListeners.add(onProgress);
-  if (!graveyardModelPromise) {
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    const request = new Promise<THREE.Group>((resolve, reject) => {
-      loader.load(
-        '/assets/models/graveyard-tactical-arena.glb',
-        (gltf) => {
-          graveyardModel = gltf.scene;
-          resolve(gltf.scene);
-        },
-        (event) => {
-          for (const listener of graveyardProgressListeners) listener(event.loaded, event.total);
-        },
-        (error: unknown) => {
-          reject(error instanceof Error ? error : new Error('The graveyard environment could not be loaded.'));
-        },
-      );
-    });
-    graveyardModelPromise = request;
-    void request.catch(() => {
-      if (graveyardModelPromise === request) graveyardModelPromise = null;
-    });
-  }
-  return graveyardModelPromise.finally(() => {
-    if (onProgress) graveyardProgressListeners.delete(onProgress);
-  });
-}
 
 function loadStationModel(target: THREE.Group): void {
   if (!stationModelPromise) {
     stationModelPromise = new Promise((resolve, reject) => {
       new GLTFLoader().load(
-        '/assets/models/station-antiques-locomotive-cars.glb',
+        assetUrl('assets/models/station-antiques-locomotive-cars.glb'),
         (gltf) => resolve(gltf.scene),
         undefined,
         reject,
@@ -1213,92 +1175,7 @@ function buildPlatformOne(): GameMap {
   return map;
 }
 
-function buildGraveyard(source: THREE.Group | null): GameMap {
-  if (!source) throw new Error('The graveyard asset must finish loading before this map can be built.');
-
-  const terrain: TerrainHeightField = {
-    cellSize: graveyardCollision.terrain.cellSize,
-    originX: graveyardCollision.terrain.originX,
-    originZ: graveyardCollision.terrain.originZ,
-    width: graveyardCollision.terrain.width,
-    depth: graveyardCollision.terrain.depth,
-    heights: Float32Array.from(graveyardCollision.terrain.heights, (height) => height ?? Number.NaN),
-    valid: Uint8Array.from(graveyardCollision.terrain.valid),
-  };
-  const ground = (x: number, z: number) => {
-    const height = terrainHeightAt(x, z, terrain);
-    if (height === undefined) throw new Error(`No walkable ground was sampled at (${x.toFixed(1)}, ${z.toFixed(1)}).`);
-    return height;
-  };
-  const spawnOffsets = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
-  const colliders = graveyardCollision.colliders.map((box) => ({ ...box }));
-  const objectives = [
-    makeObjective({
-      id: 'A',
-      name: 'OLD CHAPEL',
-      position: new THREE.Vector3(-10, ground(-10, 0), 0),
-      radius: 4.5,
-      owner: 'none',
-      progress: 0,
-    }),
-    makeObjective({
-      id: 'B',
-      name: 'STONE ENCLOSURE',
-      position: new THREE.Vector3(10, ground(10, 0), 0),
-      radius: 4.5,
-      owner: 'none',
-      progress: 0,
-    }),
-  ];
-  const map: GameMap = {
-    id: 'graveyard',
-    name: 'GRAVEYARD — TACTICAL COMBAT ARENA',
-    desc: 'A hillside burial ground with a stone-walled interior, winding perimeter paths, and flanking approaches.',
-    group: new THREE.Group(),
-    colliders,
-    minimapWalls: colliders
-      .filter((box) => box.maxY - box.minY > 1.2 && (box.maxX - box.minX > 2.25 || box.maxZ - box.minZ > 2.25))
-      .map((box) => ({
-        x: (box.minX + box.maxX) / 2,
-        z: (box.minZ + box.maxZ) / 2,
-        w: box.maxX - box.minX,
-        d: box.maxZ - box.minZ,
-      })),
-    spawns: {
-      blue: spawnOffsets.map((z) => new THREE.Vector3(-35, ground(-35, z), z)),
-      red: spawnOffsets.map((z) => {
-        const spawnZ = z - 10;
-        return new THREE.Vector3(35, ground(35, spawnZ), spawnZ);
-      }),
-    },
-    objectives,
-    bounds: {
-      minX: graveyardCollision.sourceBounds.minX - graveyardCollision.centerX,
-      maxX: graveyardCollision.sourceBounds.maxX - graveyardCollision.centerX,
-      minZ: graveyardCollision.sourceBounds.minZ - graveyardCollision.centerZ,
-      maxZ: graveyardCollision.sourceBounds.maxZ - graveyardCollision.centerZ,
-    },
-    fog: { color: 0x87907a, near: 82, far: 230 },
-    skyTop: 0x526d7d,
-    skyBottom: 0xb9c0a1,
-    hemi: { sky: 0xc3d2c3, ground: 0x424a38, intensity: 1.05 },
-    sun: { color: 0xffe6c2, intensity: 2.1, pos: new THREE.Vector3(-48, 94, 58), size: 62 },
-    extraLights: [],
-    terrain,
-  };
-
-  const environment = source.clone(true);
-  environment.position.set(-graveyardCollision.centerX, graveyardCollision.groundOffset, -graveyardCollision.centerZ);
-  environment.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    object.castShadow = false;
-    object.receiveShadow = false;
-  });
-  map.group.add(makeSky(map.skyTop, map.skyBottom), environment, ...objectives.map((objective) => objective.marker));
-  return map;
-}
-
-export function buildMap(id: string, graveyardScene?: THREE.Group): GameMap {
+export function buildMap(id: string): GameMap {
   if (id === 'graveyard') throw new Error('The graveyard map has been removed.');
   const map =
     id === 'warehouse'

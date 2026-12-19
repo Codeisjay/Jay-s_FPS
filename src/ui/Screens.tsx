@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Difficulty, HudState, MatchOptions } from '../game/Game';
 import { GRENADE_PACK_PRICE, loadPlayerProgress, xpToNextLevel } from '../game/progression';
 import { WEAPONS } from '../game/weapons';
+import { assetUrl } from '../utils/assets';
 import { TEAM_COLOR } from './Hud';
 
 const MAPS = [
@@ -11,7 +12,7 @@ const MAPS = [
     tag: 'OPEN / MULTILEVEL',
     desc: 'Unfinished concrete frames, scaffold towers and a container yard. Long sightlines, vertical flanks.',
     accent: '#7fb2ff',
-    image: '/assets/maps/construction.svg',
+    image: assetUrl('assets/maps/construction.svg'),
   },
   {
     id: 'warehouse',
@@ -19,7 +20,7 @@ const MAPS = [
     tag: 'CLOSE QUARTERS',
     desc: 'Enclosed storage depot with aisles, catwalks and tight choke points. Fast, brutal fights.',
     accent: '#ffb26b',
-    image: '/assets/maps/warehouse.svg',
+    image: assetUrl('assets/maps/warehouse.svg'),
   },
   {
     id: 'apartments',
@@ -27,7 +28,7 @@ const MAPS = [
     tag: 'ABANDONED APARTMENTS',
     desc: 'A bombed-out residential block with broken floors, exposed brick and a rubble-filled courtyard.',
     accent: '#f0a16c',
-    image: '/assets/maps/apartments.svg',
+    image: assetUrl('assets/maps/apartments.svg'),
   },
   {
     id: 'hospital',
@@ -35,7 +36,7 @@ const MAPS = [
     tag: 'ABANDONED HOSPITAL',
     desc: 'A derelict hospital wing of patient rooms, a damaged atrium and collapsed corridors.',
     accent: '#9ac6c1',
-    image: '/assets/maps/hospital.svg',
+    image: assetUrl('assets/maps/hospital.svg'),
   },
   {
     id: 'platform1',
@@ -43,7 +44,7 @@ const MAPS = [
     tag: 'RAILWAY PLATFORM',
     desc: 'An open-air historic station with an antique locomotive, red coaches, overhead wires, benches and signal towers.',
     accent: '#e9c56b',
-    image: '/assets/maps/platform1.svg',
+    image: assetUrl('assets/maps/platform1.svg'),
   },
 ];
 
