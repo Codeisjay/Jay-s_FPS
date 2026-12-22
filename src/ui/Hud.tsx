@@ -106,7 +106,7 @@ function Minimap({ data, state }: { data: MinimapData; state: HudState }) {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
   }, [data, state]);
-  return <canvas ref={ref} className="h-[clamp(100px,min(28vw,35vh),190px)] w-[clamp(100px,min(28vw,35vh),190px)] rounded-sm" />;
+  return <canvas ref={ref} className="rounded-sm" />;
 }
 
 function Crosshair({ state }: { state: HudState }) {
@@ -222,15 +222,15 @@ function Compass({ yaw }: { yaw: number }) {
     marks.push(labels[d]);
   }
   return (
-    <div className="pointer-events-none absolute left-1/2 top-2 h-7 w-[min(420px,78vw)] -translate-x-1/2 overflow-hidden">
-      <div className="flex h-full items-center justify-between border-b border-white/20 px-1 font-mono text-[11px] tracking-widest text-white/70">
+    <div className="hud-font pointer-events-none absolute left-1/2 top-2 h-8 w-[min(420px,78vw)] -translate-x-1/2 overflow-hidden rounded-b-sm">
+      <div className="flex h-full items-center justify-between border-b border-sky-300/25 bg-gradient-to-b from-black/35 to-transparent px-2 font-mono text-[10px] tracking-[0.28em] text-white/70 sm:text-[11px]">
         {marks.map((m, i) => (
-          <span key={i} className={i === 4 ? 'text-white' : 'text-white/45'}>
+          <span key={i} className={i === 4 ? 'scale-110 text-sky-100' : 'text-white/35'}>
             {m}
           </span>
         ))}
       </div>
-      <div className="mx-auto h-2 w-[2px] bg-amber-300" />
+      <div className="mx-auto h-2 w-[2px] bg-sky-300 shadow-[0_0_8px_rgba(74,155,255,0.9)]" />
     </div>
   );
 }
@@ -255,24 +255,24 @@ export function Hud({
   const redObj = state.objectives.filter((o) => o.owner === 'red').length;
 
   return (
-    <div className="pointer-events-none absolute inset-0 select-none font-sans text-white">
+    <div className={`hud-font ${mobile ? 'hud-mobile' : ''} pointer-events-none absolute inset-0 select-none font-sans text-white`}>
       <Compass yaw={state.yaw} />
 
       {/* score bar */}
       <div className="absolute left-1/2 top-11 flex -translate-x-1/2 items-stretch gap-0">
-        <div className="flex min-w-[52px] items-center justify-end gap-1 border-l border-t border-b border-white/15 bg-black/45 px-1.5 py-1.5 backdrop-blur-sm sm:min-w-[112px] sm:gap-2 sm:px-3">
+        <div className="hud-score-blue hud-cut-blue flex min-w-[52px] items-center justify-end gap-1 px-1.5 py-1.5 sm:min-w-[112px] sm:gap-2 sm:px-3">
           <span className="font-mono text-lg font-bold leading-none sm:text-2xl" style={{ color: TEAM_COLOR.blue }}>
             {state.scoreBlue}
           </span>
           <span className="text-[10px] font-semibold tracking-widest text-blue-300/80">{blueObj}/2</span>
         </div>
-        <div className="flex flex-col items-center justify-center border border-white/20 bg-black/60 px-2 py-1 backdrop-blur-sm sm:px-4">
+        <div className="hud-score-center hud-cut flex flex-col items-center justify-center px-2 py-1 sm:min-w-[112px] sm:px-4">
           <span className="font-mono text-base font-bold leading-none tabular-nums sm:text-lg">
             {mins}:{secs.toString().padStart(2, '0')}
           </span>
           <span className="text-[9px] tracking-[0.2em] text-white/50">ELIMINATION</span>
         </div>
-        <div className="flex min-w-[52px] items-center gap-1 border-r border-t border-b border-white/15 bg-black/45 px-1.5 py-1.5 backdrop-blur-sm sm:min-w-[112px] sm:gap-2 sm:px-3">
+        <div className="hud-score-red hud-cut-red flex min-w-[52px] items-center gap-1 px-1.5 py-1.5 sm:min-w-[112px] sm:gap-2 sm:px-3">
           <span className="text-[10px] font-semibold tracking-widest text-orange-300/80">{redObj}/2</span>
           <span className="font-mono text-lg font-bold leading-none sm:text-2xl" style={{ color: TEAM_COLOR.red }}>
             {state.scoreRed}
@@ -285,7 +285,7 @@ export function Hud({
         {state.objectives.map((o) => (
           <div
             key={o.id}
-            className="relative w-[min(150px,43vw)] overflow-hidden border border-white/15 bg-black/45 px-1.5 py-1 backdrop-blur-sm sm:px-2"
+            className="hud-objective relative w-[min(150px,43vw)] overflow-hidden border px-1.5 py-1 sm:px-2"
             style={{ borderColor: teamColor(o.owner) + '88' }}
           >
             <div className="flex items-center justify-between text-[10px] font-semibold tracking-widest">
@@ -306,16 +306,16 @@ export function Hud({
         <button
           type="button"
           onClick={onInventoryToggle}
-          className="pointer-events-auto absolute right-3 top-40 border border-amber-300/30 bg-black/60 px-3 py-2 text-[9px] font-bold tracking-widest text-amber-100 backdrop-blur-sm"
+          className="hud-objective pointer-events-auto absolute right-3 top-40 px-3 py-2 text-[9px] font-bold tracking-widest text-amber-100"
         >
           ARMORY · B · {state.credits.toLocaleString()} CR
         </button>
       )}
 
       {/* kill feed */}
-      <div className="absolute right-2 top-3 flex w-[min(300px,50vw)] flex-col items-end gap-1 sm:right-3">
+      <div className={`hud-kill-feed absolute right-2 top-3 flex w-[min(300px,50vw)] flex-col items-end gap-1 sm:right-3 ${mobile ? 'hud-kill-feed-mobile' : ''}`}>
         {state.killfeed.map((k) => (
-          <div key={k.id} className="flex max-w-full items-center gap-1.5 overflow-hidden border border-white/10 bg-black/55 px-2 py-1 text-[9px] backdrop-blur-sm sm:gap-2 sm:text-[11px]">
+          <div key={k.id} className="hud-kill flex max-w-full items-center gap-1.5 overflow-hidden px-2 py-1 text-[9px] sm:gap-2 sm:text-[11px]">
             <span className="truncate font-bold" style={{ color: TEAM_COLOR[k.killerTeam] }}>
               {k.killer}
             </span>
@@ -328,13 +328,15 @@ export function Hud({
       </div>
 
       {/* minimap */}
-      <div className="absolute left-3 top-3">
-        <Minimap data={mapData} state={state} />
-        <div className="mt-1 flex items-center justify-between border border-white/10 bg-black/50 px-1.5 py-1 text-[8px] tracking-widest text-white/60 sm:px-2 sm:text-[10px]">
-          <span>{mapData.mapName}</span>
-          <span>{state.fps} FPS</span>
+      <div className={`hud-map-stack absolute left-3 top-3 ${mobile ? 'hud-map-stack-mobile' : ''}`}>
+        <div className="hud-minimap">
+          <Minimap data={mapData} state={state} />
         </div>
-        <div className="mt-1 border border-emerald-300/20 bg-black/60 px-1.5 py-1">
+        <div className="hud-map-meta hud-cut mt-1 flex items-center justify-between gap-1 px-1.5 py-1 text-[8px] tracking-widest text-white/70 sm:px-2 sm:text-[10px]">
+          <span className="min-w-0 truncate">{mapData.mapName}</span>
+          <span className="shrink-0 text-sky-200">{state.fps} FPS</span>
+        </div>
+        <div className={`hud-cut mt-1 px-1.5 py-1 ${mobile ? 'hidden' : ''}`}>
           <div className="flex justify-between gap-2 text-[8px] font-bold tracking-widest text-emerald-200">
             <span>LV {state.playerLevel}</span>
             <span>{state.playerXp}/{state.nextLevelXp} XP</span>
@@ -343,6 +345,39 @@ export function Hud({
             <div className="h-full bg-emerald-300" style={{ width: `${(state.playerXp / state.nextLevelXp) * 100}%` }} />
           </div>
         </div>
+        {mobile && (
+          <div className="hud-mobile-health hud-cut mt-1 px-2 py-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-[8px] font-bold tracking-[0.16em] text-white/85">
+                {state.playerTeam === 'blue' ? 'NOVA VECTOR' : 'IRON MERIDIAN'}
+              </span>
+              <span className="shrink-0 text-[8px] font-bold tracking-widest text-emerald-200">LV {state.playerLevel}</span>
+            </div>
+            <div className="mt-1 flex items-center gap-1.5">
+              <span className="font-mono text-lg font-bold leading-none tabular-nums" style={{ color: hpPct > 40 ? '#e8f1ff' : '#ff5c5c' }}>
+                {state.hp}
+              </span>
+              <span className="text-sm leading-none text-white/90">♥</span>
+              <div className="h-2 flex-1 skew-x-[-20deg] border border-white/20 bg-black/50">
+                <div
+                  className="h-full transition-all duration-150"
+                  style={{ width: `${hpPct}%`, background: hpPct > 40 ? 'linear-gradient(90deg,#3ddc97,#7fe9c0)' : 'linear-gradient(90deg,#ff4d4d,#ff9a76)' }}
+                />
+              </div>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2 text-[7px] font-bold tracking-widest text-emerald-200">
+              <span>{state.playerXp}/{state.nextLevelXp} XP</span>
+              <span className="truncate text-right text-white/45">
+                {state.crouching && 'CROUCH '}
+                {state.sprinting && 'SPRINT '}
+                {state.aiming && 'ADS'}
+              </span>
+            </div>
+            <div className="mt-0.5 h-[3px] bg-white/10">
+              <div className="h-full bg-emerald-300" style={{ width: `${(state.playerXp / state.nextLevelXp) * 100}%` }} />
+            </div>
+          </div>
+        )}
       </div>
 
       <Crosshair state={state} />
@@ -391,9 +426,9 @@ export function Hud({
 
       {/* health */}
       <div
-        className={`absolute left-3 ${
+        className={`hud-cut absolute left-3 px-3 py-2 ${
           mobile
-            ? 'bottom-[calc(env(safe-area-inset-bottom,0px)_+_170px)] w-[36vw] max-w-[180px]'
+            ? 'hidden'
             : 'bottom-4 w-[290px]'
         }`}
       >
@@ -422,7 +457,7 @@ export function Hud({
 
       {/* weapon */}
       {!mobile && (
-        <div className="absolute bottom-4 right-4 text-right">
+        <div className="hud-cut absolute bottom-4 right-4 min-w-[220px] px-3 py-2 text-right">
           <div className="text-[10px] font-semibold tracking-[0.3em] text-white/55">
             {state.grenadeSelected ? 'FRAG GRENADE' : state.weaponName}
           </div>

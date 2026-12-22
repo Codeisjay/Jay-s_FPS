@@ -1,6 +1,50 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Game, TouchAction } from '../game/Game';
 
+function ActionIcon({ action }: { action: TouchAction }) {
+  if (action === 'aim') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="6.5" />
+        <path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4M9 12h6" />
+      </svg>
+    );
+  }
+  if (action === 'fire') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m3 20 5.2-1.1L20.7 6.4a2.1 2.1 0 0 0-3-3L5.2 16.9 3 20Z" />
+        <path d="m14.7 6.3 3 3M5.2 16.9l2.9 2.9" />
+      </svg>
+    );
+  }
+  if (action === 'jump') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="15.5" cy="4.5" r="2" />
+        <path d="m13 8-4 3.2-3.5-.8M13 8l2.6 3.4 4.1.5M11 10l2 4.2-4.5 2.4-2 5M13 14l4.2 1.4 2.3 4.6M4 13l-2 3" />
+      </svg>
+    );
+  }
+  if (action === 'medkit') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 8.5h16v12H4zM9 8.5V5h6v3.5" />
+        <path d="M12 11v7M8.5 14.5h7" />
+      </svg>
+    );
+  }
+  if (action === 'grenade') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <ellipse cx="9" cy="17.5" rx="6.5" ry="3" />
+        <path d="M2.5 14.5c0 1.7 2.9 3 6.5 3s6.5-1.3 6.5-3M2.5 11.5c0 1.7 2.9 3 6.5 3s6.5-1.3 6.5-3-2.9-3-6.5-3-6.5 1.3-6.5 3ZM16 5h5v5h-5zM18.5 3v9" />
+      </svg>
+    );
+  }
+  return null;
+}
+
 function ActionButton({
   game,
   action,
@@ -40,22 +84,26 @@ function ActionButton({
       onPointerCancel={release}
       onLostPointerCapture={release}
       onContextMenu={(event) => event.preventDefault()}
-      className={`pointer-events-auto absolute flex touch-none select-none items-center justify-center rounded-full border font-bold tracking-widest shadow-lg backdrop-blur-sm active:scale-95 ${className} ${
+      className={`touch-control pointer-events-auto absolute flex touch-none select-none items-center justify-center rounded-full border font-bold tracking-widest active:scale-95 ${className} ${
         prominent
-          ? 'border-red-300/80 bg-red-500/30 text-white'
+          ? 'touch-control-prominent text-white'
           : selected
             ? 'border-amber-300/80 bg-amber-300/25 text-amber-100'
             : 'border-white/30 bg-black/55 text-white/85'
       } ${disabled ? 'opacity-40' : ''}`}
     >
       {detail || hint ? (
-        <span className="flex flex-col items-center gap-1 leading-none">
+        <span className="touch-control-copy flex flex-col items-center leading-none">
+          <span className="touch-icon"><ActionIcon action={action} /></span>
           {hint && <span className="max-w-14 truncate text-[7px]">{hint}</span>}
           {detail && <span className="text-[10px] tabular-nums">{detail}</span>}
           <span>{label}</span>
         </span>
       ) : (
-        label
+        <span className="touch-control-copy flex flex-col items-center leading-none">
+          <span className="touch-icon"><ActionIcon action={action} /></span>
+          <span>{label}</span>
+        </span>
       )}
     </button>
   );
@@ -141,7 +189,7 @@ export function TouchControls({
   };
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-30 select-none">
+    <div className="hud-mobile-controls pointer-events-none absolute inset-0 z-30 select-none">
       <div
         aria-label="Swipe anywhere outside the controls to look around"
         onPointerDown={startLook}
@@ -159,7 +207,7 @@ export function TouchControls({
         </div>
       )}
 
-      <div className="pointer-events-auto absolute left-1/2 top-[calc(env(safe-area-inset-top,0px)_+_132px)] flex -translate-x-1/2 gap-1">
+      <div className="pointer-events-auto absolute left-1/2 top-[calc(env(safe-area-inset-top,0px)_+_142px)] flex -translate-x-1/2 gap-1">
         <button
           type="button"
           aria-label="Toggle automatic target assist"
@@ -169,7 +217,7 @@ export function TouchControls({
             setAutoTarget(enabled);
             game.setTouchAssist(enabled, autoFire);
           }}
-          className={`h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
+          className={`touch-top-button h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
             autoTarget ? 'border-emerald-300/70 bg-emerald-300/20 text-emerald-100' : 'border-white/25 bg-black/60 text-white/75'
           }`}
         >
@@ -184,7 +232,7 @@ export function TouchControls({
             setAutoFire(enabled);
             game.setTouchAssist(autoTarget, enabled);
           }}
-          className={`h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
+          className={`touch-top-button h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
             autoFire ? 'border-red-300/70 bg-red-300/20 text-red-100' : 'border-white/25 bg-black/60 text-white/75'
           }`}
         >
@@ -197,7 +245,7 @@ export function TouchControls({
           type="button"
           aria-label="Toggle scoreboard"
           onClick={onScoreboard}
-          className="flex h-10 min-w-10 touch-manipulation items-center justify-center border border-white/25 bg-black/60 px-2 text-[9px] font-bold tracking-widest text-white"
+          className="touch-top-button flex h-10 min-w-10 touch-manipulation items-center justify-center border px-2 text-[9px] font-bold tracking-widest text-white"
         >
           {scoreboardOpen ? 'CLOSE' : 'SCORE'}
         </button>
@@ -205,7 +253,7 @@ export function TouchControls({
           type="button"
           aria-label="Open weapon inventory"
           onClick={() => game.toggleInventory()}
-          className="flex h-10 min-w-14 touch-manipulation flex-col items-center justify-center border border-white/25 bg-black/60 px-1 text-[8px] font-bold tracking-widest text-white"
+          className="touch-top-button flex h-10 min-w-14 touch-manipulation flex-col items-center justify-center border px-1 text-[8px] font-bold tracking-widest text-white"
         >
           <span>ARMORY</span>
           <span className="font-mono text-[7px] text-amber-200">{credits.toLocaleString()} CR</span>
@@ -214,7 +262,7 @@ export function TouchControls({
           type="button"
           aria-label={fullscreen ? 'Fullscreen active' : 'Enter landscape fullscreen'}
           onClick={onFullscreen}
-          className={`h-10 w-10 touch-manipulation border text-lg font-bold ${
+          className={`touch-top-button h-10 w-10 touch-manipulation border text-lg font-bold ${
             fullscreen ? 'border-amber-300/70 bg-amber-300/20 text-amber-200' : 'border-white/25 bg-black/60 text-white'
           }`}
         >
@@ -224,7 +272,7 @@ export function TouchControls({
           type="button"
           aria-label="Pause match"
           onClick={onPause}
-          className="h-10 w-10 touch-manipulation border border-amber-300/50 bg-black/65 text-lg font-bold text-amber-200"
+          className="touch-top-button h-10 w-10 touch-manipulation border text-lg font-bold text-amber-200"
         >
           Ⅱ
         </button>
@@ -241,7 +289,7 @@ export function TouchControls({
         onPointerMove={moveStick}
         onPointerUp={stopStick}
         onPointerCancel={stopStick}
-        className="pointer-events-auto absolute bottom-[calc(env(safe-area-inset-bottom,0px)_+_16px)] left-4 flex h-[128px] w-[128px] touch-none items-center justify-center rounded-full border border-white/25 bg-black/35 shadow-lg backdrop-blur-sm"
+        className="touch-joystick pointer-events-auto absolute bottom-[calc(env(safe-area-inset-bottom,0px)_+_16px)] left-4 flex h-[128px] w-[128px] touch-none items-center justify-center rounded-full border"
         aria-label="Movement joystick"
       >
         <div className="absolute h-[72px] w-[72px] rounded-full border border-white/15" />
