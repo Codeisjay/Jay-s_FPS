@@ -289,6 +289,22 @@ canvas {
   backdrop-filter: blur(6px);
 }
 
+.touch-assist-position {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 142px);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.touch-assist-target-position {
+  left: calc(50% - 79px - clamp(32px, 8.5vw, 180px));
+}
+
+.touch-assist-auto-position {
+  left: calc(50% + 79px + clamp(32px, 8.5vw, 180px));
+}
+
 .touch-joystick {
   border-color: rgba(151, 202, 246, 0.5) !important;
   background:

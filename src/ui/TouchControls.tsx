@@ -207,7 +207,7 @@ export function TouchControls({
         </div>
       )}
 
-      <div className="pointer-events-auto absolute left-1/2 top-[calc(env(safe-area-inset-top,0px)_+_142px)] flex -translate-x-1/2 gap-1">
+      <div className="touch-assist-controls pointer-events-none absolute inset-0">
         <button
           type="button"
           aria-label="Toggle automatic target assist"
@@ -217,7 +217,7 @@ export function TouchControls({
             setAutoTarget(enabled);
             game.setTouchAssist(enabled, autoFire);
           }}
-          className={`touch-top-button h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
+          className={`touch-assist-position touch-assist-target-position touch-top-button h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
             autoTarget ? 'border-emerald-300/70 bg-emerald-300/20 text-emerald-100' : 'border-white/25 bg-black/60 text-white/75'
           }`}
         >
@@ -232,7 +232,7 @@ export function TouchControls({
             setAutoFire(enabled);
             game.setTouchAssist(autoTarget, enabled);
           }}
-          className={`touch-top-button h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
+          className={`touch-assist-position touch-assist-auto-position touch-top-button h-9 touch-manipulation border px-2 text-[8px] font-bold tracking-widest ${
             autoFire ? 'border-red-300/70 bg-red-300/20 text-red-100' : 'border-white/25 bg-black/60 text-white/75'
           }`}
         >
